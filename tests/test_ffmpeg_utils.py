@@ -21,6 +21,7 @@ from ffmpeg_utils import (
 @pytest.fixture(autouse=True)
 def _clean_encoder_state(monkeypatch):
     monkeypatch.delenv("FFMPEG_ENCODER", raising=False)
+    monkeypatch.delenv("X264_PRESET", raising=False)
     monkeypatch.setattr(ffmpeg_utils, "_gpu_cut_sources", {})
     reset_encoder_cache()
     yield
@@ -34,6 +35,24 @@ def test_default_args_pin_historical_x264_settings():
         "-c:v", "libx264", "-preset", "fast", "-crf", "18"]
     assert video_encode_args(DELIVERY) == [
         "-c:v", "libx264", "-preset", "fast", "-crf", "22"]
+
+
+def test_x264_preset_env_replaces_the_preset_and_keeps_crf(monkeypatch):
+    monkeypatch.setenv("X264_PRESET", "veryfast")
+    assert video_encode_args(QUALITY) == [
+        "-c:v", "libx264", "-preset", "veryfast", "-crf", "18"]
+
+
+def test_unknown_x264_preset_keeps_the_historical_one(monkeypatch):
+    monkeypatch.setenv("X264_PRESET", "turbo")
+    assert video_encode_args(QUALITY)[3] == "medium"
+
+
+def test_x264_preset_env_leaves_nvenc_alone(monkeypatch):
+    monkeypatch.setenv("X264_PRESET", "veryfast")
+    monkeypatch.setenv("FFMPEG_ENCODER", "nvenc")
+    monkeypatch.setattr(ffmpeg_utils, "_probe_nvenc", lambda: True)
+    assert "veryfast" not in video_encode_args(QUALITY)
 
 
 def test_unknown_tier_raises():

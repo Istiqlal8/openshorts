@@ -6,6 +6,11 @@ FFMPEG_ENCODER env values:
                     (with a warning) if the GPU/driver is unavailable
   auto            — h264_nvenc when the probe succeeds, else x264
 
+X264_PRESET (optional) replaces the libx264 -preset of every tier, e.g.
+"veryfast" on a CPU-only host where encoding dominates job time. CRF stays,
+so quality holds; faster presets mostly cost file size. Unset keeps the
+historical presets below.
+
 Only the codec/quality args live here; surrounding args (-movflags, -pix_fmt,
 audio codecs, filters) stay at each call site.
 """
@@ -29,6 +34,9 @@ _X264_ARGS = {
     DELIVERY: ["-c:v", "libx264", "-preset", "fast", "-crf", "22"],
     INTERMEDIATE: ["-c:v", "libx264", "-preset", "fast", "-crf", "18"],
 }
+
+_X264_PRESETS = ("ultrafast", "superfast", "veryfast", "faster", "fast",
+                 "medium", "slow", "slower", "veryslow")
 
 # NVENC -cq is not 1:1 with x264 CRF: benchmarked on the prod GPU (RTX 4000
 # Ada), cq ≈ crf + 7 lands in the same file-size ballpark, with vbr + AQ for
@@ -217,7 +225,22 @@ def video_encode_args(tier=QUALITY):
 
     if use_nvenc and tier == INTERMEDIATE:
         return _intermediate_nvenc_args()
-    return list((_NVENC_ARGS if use_nvenc else _X264_ARGS)[tier])
+    if use_nvenc:
+        return list(_NVENC_ARGS[tier])
+    return _x264_args(tier)
+
+
+def _x264_args(tier):
+    """libx264 args for a tier, with X264_PRESET swapped in when it is valid."""
+    args = list(_X264_ARGS[tier])
+    preset = os.environ.get("X264_PRESET", "").strip().lower()
+    if not preset:
+        return args
+    if preset not in _X264_PRESETS:
+        print(f"⚠️ [Encoder] Ignoring unknown X264_PRESET={preset!r}")
+        return args
+    args[args.index("-preset") + 1] = preset
+    return args
 
 
 def _intermediate_nvenc_args():
