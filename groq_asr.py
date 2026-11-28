@@ -12,6 +12,7 @@ import glob
 import os
 import subprocess
 import tempfile
+import time
 
 import requests
 
@@ -48,6 +49,29 @@ def _duration(path):
     return float(out.stdout.strip())
 
 
+# A dropped connection is retried before the caller falls back to local
+# whisper, which on a CPU host turns a minutes-long job into most of an hour.
+_CONNECT_RETRY_DELAYS = (2, 5)
+
+
+def _post_with_retry(path, api_key, data):
+    for delay in (*_CONNECT_RETRY_DELAYS, None):
+        try:
+            with open(path, "rb") as fh:
+                return requests.post(
+                    GROQ_URL, headers={"Authorization": f"Bearer {api_key}"},
+                    data=data,
+                    files={"file": (os.path.basename(path), fh, "audio/mpeg")},
+                    timeout=600,
+                )
+        except requests.ConnectionError as e:
+            if delay is None:
+                raise
+            print(f"⚠️ [ASR] groq connection failed ({e.__class__.__name__}), "
+                  f"retrying in {delay}s")
+            time.sleep(delay)
+
+
 def _request_chunk(path, api_key):
     data = [
         ("model", GROQ_MODEL),
@@ -58,12 +82,7 @@ def _request_chunk(path, api_key):
     language = os.environ.get("GROQ_LANGUAGE", "").strip()
     if language:
         data.append(("language", language))
-    with open(path, "rb") as fh:
-        resp = requests.post(
-            GROQ_URL, headers={"Authorization": f"Bearer {api_key}"},
-            data=data, files={"file": (os.path.basename(path), fh, "audio/mpeg")},
-            timeout=600,
-        )
+    resp = _post_with_retry(path, api_key, data)
     if resp.status_code != 200:
         raise RuntimeError(f"Groq HTTP {resp.status_code}: {resp.text[:300]}")
     return resp.json()
