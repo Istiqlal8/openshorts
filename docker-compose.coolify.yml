@@ -23,6 +23,9 @@ services:
       # ultralytics forces OMP_NUM_THREADS=1 when unset, leaving torch (scene
       # detection) on one CPU. Empty keeps that; a dedicated VM sets a count.
       - OMP_NUM_THREADS=${OMP_NUM_THREADS:-}
+      # How long finished jobs stay on disk; app.py parses it as int, so the
+      # default must be a number (86400 = the self-host default, 24 h).
+      - JOB_RETENTION_SECONDS=${JOB_RETENTION_SECONDS:-86400}
       # Team login + invites through the Cloudflare Access app in front of the
       # domain (team_identity.py, team_access.py). Empty = feature off.
       - CF_ACCESS_TEAM_DOMAIN=${CF_ACCESS_TEAM_DOMAIN:-}
