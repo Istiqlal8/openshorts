@@ -2706,6 +2706,12 @@ app.include_router(_mcp_server.router)
 import free_tools as _free_tools
 app.include_router(_free_tools.router)
 
+# Team members behind Cloudflare Access: invites and per-member job lists.
+import team_identity
+import team_jobs
+import team_routes as _team_routes
+app.include_router(_team_routes.router)
+
 # Enable CORS for frontend. Cloud mode locks this down to the configured origins;
 # self-host keeps the permissive wildcard it has always used.
 app.add_middleware(
@@ -3968,6 +3974,9 @@ async def process_endpoint(
         # people who left the dashboard tab.
         'via_api_key': request_uses_api_key(request),
     }
+
+    team_jobs.stamp(job_output_dir, team_identity.member_email(request),
+                    url or (file.filename if file else None))
 
     # Persist the owner so recovered jobs keep their multi-tenant guard after a
     # restart (see _recover_jobs_from_disk).

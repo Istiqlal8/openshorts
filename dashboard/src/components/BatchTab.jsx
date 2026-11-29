@@ -4,22 +4,11 @@ import { apiFetch, apiJson } from '../lib/api';
 
 // Batch: paste many links, each becomes its own job in the server queue
 // (MAX_CONCURRENT_JOBS decides how many run at once; the rest wait in order).
-// The list lives in this browser only: the server keeps jobs on disk, so any
-// job id here can still be polled, zipped and reopened after a restart.
-const STORE_KEY = 'os_batch_jobs';
+// The list comes from the server (/api/team/jobs: the signed-in member's jobs),
+// so it follows the person to any laptop. Only links still being sent, or that
+// failed to send, live in this tab.
 const POLL_MS = 10000;
 const FINAL = ['completed', 'failed', 'error'];
-
-function loadItems() {
-  let items = [];
-  try { items = JSON.parse(localStorage.getItem(STORE_KEY)) || []; } catch { /* corrupt or blocked */ }
-  // A reload mid-submit leaves rows that never got a job id.
-  return items.map((i) => (i.jobId || i.error ? i : { ...i, error: 'not sent' }));
-}
-
-function saveItems(items) {
-  try { localStorage.setItem(STORE_KEY, JSON.stringify(items)); } catch { /* private mode */ }
-}
 
 function parseLinks(text, known = []) {
   const seen = new Set(known);
@@ -62,6 +51,16 @@ async function pollItem(item) {
   }
 }
 
+// Server rows merged with what this tab already knows; finished jobs are not polled again.
+async function refreshJobs(known) {
+  const { jobs } = await apiJson('/api/team/jobs');
+  const byId = new Map(known.map((i) => [i.jobId, i]));
+  return Promise.all(jobs.map((j) => {
+    const prev = byId.get(j.job_id) || { jobId: j.job_id, url: j.source || j.job_id };
+    return FINAL.includes(prev.status) ? prev : pollItem(prev);
+  }));
+}
+
 async function downloadZip(jobId) {
   const res = await apiFetch(`/api/jobs/${jobId}/download-all`);
   if (!res.ok) throw new Error(await res.text());
@@ -77,6 +76,7 @@ async function downloadZip(jobId) {
 
 function StatusLabel({ item }) {
   if (item.error) return <span className="text-danger flex items-center gap-1"><AlertTriangle size={13} /> {item.error}</span>;
+  if (!item.jobId) return <span className="text-muted flex items-center gap-1"><Loader2 size={13} className="animate-spin" /> sending</span>;
   if (item.status === 'completed') return <span className="text-brass flex items-center gap-1"><CheckCircle2 size={13} /> {item.clips ?? 0} clips</span>;
   if (item.status === 'failed') return <span className="text-danger flex items-center gap-1"><AlertTriangle size={13} /> failed</span>;
   if (item.status === 'queued') return <span className="text-muted flex items-center gap-1"><Clock size={13} /> queued{item.position ? ` #${item.position}` : ''}</span>;
@@ -110,7 +110,7 @@ function BatchRow({ item, onOpen, onRemove }) {
             </button>
           </>
         )}
-        {!running && (
+        {item.error && !item.jobId && (
           <button onClick={() => onRemove(item.url)} className="btn-ghost px-2 py-1.5 text-xs" title="Remove">
             <X size={14} />
           </button>
@@ -121,36 +121,42 @@ function BatchRow({ item, onOpen, onRemove }) {
 }
 
 function useBatchJobs() {
-  const [items, setItems] = useState(loadItems);
-  const itemsRef = useRef(items);
-  const update = (next) => { itemsRef.current = next; setItems(next); saveItems(next); };
-  const patch = (url, fields) => update(itemsRef.current.map((i) => (i.url === url ? { ...i, ...fields } : i)));
+  const [jobs, setJobs] = useState([]);
+  const [pending, setPending] = useState([]);
+  const [loadError, setLoadError] = useState('');
+  const jobsRef = useRef(jobs);
+
+  const refresh = async () => {
+    try {
+      const next = await refreshJobs(jobsRef.current);
+      jobsRef.current = next;
+      setJobs(next);
+      setLoadError('');
+    } catch (e) {
+      setLoadError(e?.detail || 'Could not load your jobs.');
+    }
+  };
 
   useEffect(() => {
-    const tick = async () => {
-      const live = itemsRef.current.filter((i) => i.jobId && !FINAL.includes(i.status) && !i.error);
-      for (const item of live) patch(item.url, await pollItem(item));
-    };
-    tick();
-    const id = setInterval(tick, POLL_MS);
+    refresh();
+    const id = setInterval(refresh, POLL_MS);
     return () => clearInterval(id);
-    // One poller for the tab's life; it reads the list through itemsRef.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   const submit = async (links, autoHook) => {
-    update([...links.map((url) => ({ url, status: 'submitting' })), ...itemsRef.current]);
+    setPending((p) => [...links.map((url) => ({ url, status: 'submitting' })), ...p]);
     for (const url of links) {
       try {
-        patch(url, { jobId: await submitLink(url, autoHook), status: 'queued' });
+        await submitLink(url, autoHook);
+        setPending((p) => p.filter((i) => i.url !== url));
       } catch (e) {
-        patch(url, { error: e.message || 'submit failed' });
+        setPending((p) => p.map((i) => (i.url === url ? { ...i, error: e.message || 'submit failed' } : i)));
       }
     }
+    await refresh();
   };
-  const remove = (url) => update(itemsRef.current.filter((i) => i.url !== url));
-  const clearFinished = () => update(itemsRef.current.filter((i) => !(FINAL.includes(i.status) || i.error)));
-  return { items, submit, remove, clearFinished };
+  const remove = (url) => setPending((p) => p.filter((i) => i.url !== url));
+  return { items: [...pending, ...jobs], loadError, submit, remove };
 }
 
 function BatchForm({ knownUrls, onSubmit }) {
@@ -187,21 +193,19 @@ function BatchForm({ knownUrls, onSubmit }) {
 }
 
 export default function BatchTab({ onOpenJob }) {
-  const { items, submit, remove, clearFinished } = useBatchJobs();
-  const anyFinished = items.some((i) => FINAL.includes(i.status) || i.error);
+  const { items, loadError, submit, remove } = useBatchJobs();
+  const activeUrls = items.filter((i) => !FINAL.includes(i.status) && !i.error).map((i) => i.url);
   return (
     <div className="max-w-3xl mx-auto">
       <p className="eyebrow mb-1.5">BATCH</p>
       <h1 className="font-display lowercase text-2xl text-ink mb-6">many links</h1>
-      <BatchForm knownUrls={items.map((i) => i.url)} onSubmit={submit} />
+      <BatchForm knownUrls={activeUrls} onSubmit={submit} />
+      {loadError && <p className="text-danger text-sm mt-4">{loadError}</p>}
       {items.length > 0 && (
         <div className="mt-8">
-          <div className="flex items-center justify-between mb-3">
-            <p className="readout">{items.length} jobs</p>
-            {anyFinished && <button onClick={clearFinished} className="btn-ghost px-3 py-1.5 text-xs">clear finished</button>}
-          </div>
+          <p className="readout mb-3">{items.length} jobs</p>
           <ul className="space-y-2">
-            {items.map((item) => <BatchRow key={item.url} item={item} onOpen={onOpenJob} onRemove={remove} />)}
+            {items.map((item) => <BatchRow key={item.jobId || item.url} item={item} onOpen={onOpenJob} onRemove={remove} />)}
           </ul>
         </div>
       )}
