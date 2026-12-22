@@ -22,7 +22,17 @@ RUN if [ "$GPU" != "1" ]; then \
       pip install --no-cache-dir --index-url https://download.pytorch.org/whl/cpu \
         torch==2.11.0 torchvision==0.26.0; \
     fi
-RUN pip install --no-cache-dir -r requirements.txt
+# mediapipe 0.10.14 is gone from PyPI; the 0.10.15 wheel declares numpy<2, which
+# py3langid (numpy>=2) can never meet, yet it runs on numpy 2 (upstream 39bc5ef).
+# So it goes in without its deps, and its other deps at upstream's lock versions
+# (jax/jaxlib unpinned: the lock's 0.10.2 has no Python 3.11 wheel). Both opencv
+# dists write cv2/, so they are kept at one version.
+RUN grep -v '^mediapipe==' requirements.txt > /tmp/requirements-no-mediapipe.txt \
+ && pip install --no-cache-dir -r /tmp/requirements-no-mediapipe.txt \
+ && pip install --no-cache-dir --no-deps "$(grep '^mediapipe==' requirements.txt)" \
+ && pip install --no-cache-dir absl-py==2.5.1 attrs==26.1.0 flatbuffers==25.12.19 \
+      jax jaxlib matplotlib==3.11.2 opencv-python==5.0.0.93 opencv-contrib-python==5.0.0.93 \
+      protobuf==4.25.9 sounddevice==0.5.6
 # Cloud (paid mode) deps: installed always so one image serves both modes; they
 # are only imported when BILLING_ENABLED is set. Harmless/unused in self-host.
 RUN pip install --no-cache-dir -r requirements-billing.txt
