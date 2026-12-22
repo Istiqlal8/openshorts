@@ -5,13 +5,22 @@ import SegmentedControl from './ui/SegmentedControl';
 import { PRODUCT_LAYOUTS } from '../lib/productLibrary';
 
 // Pick a team product video before generating: every clip of the job comes
-// out combined with it. Renders nothing where the library does not exist.
+// out combined with it. Renders nothing where the library does not exist
+// (cloud: /api/products is 404); an empty library links to the Products menu.
 export default function ProductChoice({ value, onChange }) {
   const [products, setProducts] = useState(null);
   useEffect(() => {
-    apiJson('/api/products').then((d) => setProducts(d.products || [])).catch(() => setProducts([]));
+    apiJson('/api/products').then((d) => setProducts(d.products || [])).catch(() => setProducts(false));
   }, []);
-  if (!products || products.length === 0) return null;
+  if (!products) return null;
+  if (products.length === 0) {
+    return (
+      <p className="mt-4 flex items-center gap-2 text-xs text-ink2">
+        <Package size={14} className="text-muted" /> Product
+        <a href="#app?tab=products" className="text-brass underline">upload in Products</a>
+      </p>
+    );
+  }
   const pick = (id) => onChange(id ? { id, layout: value?.layout || 'end' } : null);
   return (
     <div className="mt-4 space-y-2">
