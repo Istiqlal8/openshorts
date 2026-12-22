@@ -30,6 +30,7 @@ from starlette.background import BackgroundTask
 from pydantic import BaseModel
 from s3_uploader import upload_job_artifacts, list_all_clips, upload_actor_to_s3, list_actor_gallery, upload_video_to_gallery, list_video_gallery
 import zernio_social
+import product_videos
 import recut
 import layout_ranges
 import watermarked
@@ -2713,6 +2714,8 @@ import team_identity
 import team_jobs
 import team_routes as _team_routes
 app.include_router(_team_routes.router)
+import product_routes as _product_routes
+app.include_router(_product_routes.router)
 
 # Enable CORS for frontend. Cloud mode locks this down to the configured origins;
 # self-host keeps the permissive wildcard it has always used.
@@ -6285,6 +6288,73 @@ async def _check_social_post_rate(request):
     times.append(now)
 
 
+class ClipProductRequest(BaseModel):
+    job_id: str
+    clip_index: int
+    product_id: Optional[str] = None  # None takes the product off the clip
+    layout: Optional[str] = "end"     # product_videos.LAYOUTS
+
+
+def _clip_product_file(job_id, clip):
+    """The file to publish for a clip: combined with its product when it has
+    one (product_videos.render, cached). Blocking: run through to_thread."""
+    filename = clip['video_url'].split('/')[-1]
+    clip_path = os.path.join(OUTPUT_DIR, job_id, filename)
+    choice = clip.get('product')
+    if not choice:
+        return clip_path
+    product = product_videos.get_product(choice.get('id'))
+    if not product:
+        raise HTTPException(status_code=404, detail=(
+            "This clip's product video was deleted from the library: pick another one or remove it."))
+    out = os.path.join(OUTPUT_DIR, job_id,
+                       product_videos.combined_name(filename, product['id'], choice['layout']))
+    try:
+        return product_videos.render(clip_path, product, choice['layout'], out)
+    except product_videos.ProductError as e:
+        raise HTTPException(status_code=500, detail=str(e))
+
+
+def _store_clip_product(job_id, clip_index, choice):
+    """Persist the clip's product choice in its metadata (restores keep it)."""
+    for meta_path in glob.glob(os.path.join(OUTPUT_DIR, job_id, "*_metadata.json")):
+        with open(meta_path) as f:
+            data = json.load(f)
+        shorts = data.get('shorts') or []
+        if clip_index < len(shorts):
+            if choice:
+                shorts[clip_index]['product'] = choice
+            else:
+                shorts[clip_index].pop('product', None)
+            with open(meta_path, 'w') as f:
+                json.dump(data, f, indent=4)
+
+
+@app.post("/api/clip/product")
+async def set_clip_product(req: ClipProductRequest, request: Request):
+    """Attach a library product video to a clip (or take it off). Posting and
+    Schedule Week then publish the combined file; the clip itself is untouched."""
+    if BILLING_ENABLED:
+        raise HTTPException(status_code=404, detail="Not found")
+    await _ensure_job_files(req.job_id, request)
+    clips = ((jobs.get(req.job_id) or {}).get('result') or {}).get('clips') or []
+    if req.clip_index >= len(clips):
+        raise HTTPException(status_code=404, detail="Clip not found")
+    if req.product_id and req.layout not in product_videos.LAYOUTS:
+        raise HTTPException(status_code=400, detail="Unknown layout")
+    if req.product_id and not product_videos.get_product(req.product_id):
+        raise HTTPException(status_code=404, detail="Product not found")
+    clip = clips[req.clip_index]
+    choice = {"id": req.product_id, "layout": req.layout} if req.product_id else None
+    path = await asyncio.to_thread(_clip_product_file, req.job_id, {**clip, 'product': choice})
+    if choice:
+        clip['product'] = choice
+    else:
+        clip.pop('product', None)
+    await asyncio.to_thread(_store_clip_product, req.job_id, req.clip_index, choice)
+    return {"product": choice, "video_url": f"/videos/{req.job_id}/{os.path.basename(path)}"}
+
+
 @app.post("/api/social/post")
 async def post_to_socials(req: SocialPostRequest, request: Request):
     await _ensure_job_files(req.job_id, request)
@@ -6326,6 +6396,8 @@ async def post_to_socials(req: SocialPostRequest, request: Request):
         
         if not os.path.exists(file_path):
              raise HTTPException(status_code=404, detail=f"Video file not found: {file_path}")
+        if clip.get('product'):
+            file_path = await asyncio.to_thread(_clip_product_file, req.job_id, clip)
 
         # Construct parameters for Upload-Post API
         # Fallbacks

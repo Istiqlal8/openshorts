@@ -1,0 +1,73 @@
+"""/api/products: the team's shared product-video library over HTTP."""
+import shutil
+import subprocess
+
+import pytest
+from fastapi import FastAPI
+from fastapi.testclient import TestClient
+
+import product_routes
+import product_videos as pv
+
+needs_ffmpeg = pytest.mark.skipif(not shutil.which("ffmpeg"), reason="ffmpeg not installed")
+
+
+@pytest.fixture
+def client(tmp_path, monkeypatch):
+    monkeypatch.setattr(pv, "PRODUCTS_DIR", str(tmp_path / "products"))
+    monkeypatch.setenv("BILLING_ENABLED", "0")
+    app = FastAPI()
+    app.include_router(product_routes.router)
+    return TestClient(app)
+
+
+@pytest.fixture
+def video_bytes(tmp_path):
+    path = tmp_path / "v.mp4"
+    subprocess.run(["ffmpeg", "-v", "error", "-y", "-f", "lavfi", "-i", "testsrc2=s=160x90:r=10:d=1",
+                    "-c:v", "libx264", "-preset", "ultrafast", str(path)], check=True)
+    return path.read_bytes()
+
+
+def _upload(client, data, name="Buku"):
+    return client.post("/api/products", data={"name": name},
+                       files={"file": ("buku.mp4", data, "video/mp4")})
+
+
+@needs_ffmpeg
+def test_uploaded_product_is_listed_with_its_video_url(client, video_bytes):
+    row = _upload(client, video_bytes).json()
+    listed = client.get("/api/products").json()["products"]
+    assert listed == [row] and row["video_url"] == f"/api/products/{row['id']}/video"
+
+
+@needs_ffmpeg
+def test_listing_never_exposes_the_file_name(client, video_bytes):
+    _upload(client, video_bytes)
+    assert "file" not in client.get("/api/products").json()["products"][0]
+
+
+def test_upload_that_is_not_a_video_is_refused(client):
+    assert _upload(client, b"not a video").status_code == 400
+
+
+@needs_ffmpeg
+def test_product_video_is_served(client, video_bytes):
+    row = _upload(client, video_bytes).json()
+    assert client.get(row["video_url"]).content == video_bytes
+
+
+@needs_ffmpeg
+def test_deleted_product_is_gone_from_the_list(client, video_bytes):
+    row = _upload(client, video_bytes).json()
+    client.delete(f"/api/products/{row['id']}")
+    assert client.get("/api/products").json()["products"] == []
+
+
+def test_unknown_product_is_404(client):
+    assert client.delete("/api/products/nope").status_code == 404
+
+
+def test_routes_do_not_exist_in_hosted_mode(client, monkeypatch):
+    monkeypatch.setenv("BILLING_ENABLED", "1")
+    assert client.get("/api/products").status_code == 404

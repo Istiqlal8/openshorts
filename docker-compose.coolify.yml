@@ -37,6 +37,9 @@ services:
     volumes:
       - openshorts-output:/app/output
       - openshorts-uploads:/app/uploads
+      # Team product-video library (product_videos.py): outside output/, so the
+      # job retention sweep never touches it.
+      - openshorts-products:/app/products
       - openshorts-models:/app/.cache/huggingface
     cpus: ${BACKEND_CPUS:-4}
     mem_limit: ${BACKEND_MEM:-8g}
@@ -57,4 +60,5 @@ services:
 volumes:
   openshorts-output:
   openshorts-uploads:
+  openshorts-products:
   openshorts-models:

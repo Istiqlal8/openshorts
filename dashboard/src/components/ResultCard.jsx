@@ -1,11 +1,12 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { Download, Share2, Instagram, Youtube, Video, AlertCircle, Loader2, Copy, Check, Wand2, Type, Calendar, Languages, FileText, Link2, Scissors, Crosshair, TrendingUp } from 'lucide-react';
+import { Download, Share2, Instagram, Youtube, Video, AlertCircle, Loader2, Copy, Check, Wand2, Type, Calendar, Languages, FileText, Link2, Scissors, Crosshair, TrendingUp, Package } from 'lucide-react';
 import { getApiUrl } from '../config';
 import { apiFetch } from '../lib/api';
 import { track } from '../lib/analytics';
 import SubtitleModal from './SubtitleModal';
 import HookModal from './HookModal';
 import TranslateModal from './TranslateModal';
+import ProductModal from './ProductModal';
 import Modal from './ui/Modal';
 import SegmentedControl from './ui/SegmentedControl';
 import WatermarkModal, { watermarkNoticeDismissed } from './WatermarkModal';
@@ -240,6 +241,9 @@ export default function ResultCard({ clip, index, jobId, durable, uploadPostKey,
     const [isTranslating, setIsTranslating] = useState(false);
     const [showHookModal, setShowHookModal] = useState(false);
     const [showTranslateModal, setShowTranslateModal] = useState(false);
+    // Product video from the team library (self-host): posts publish clip + product.
+    const [product, setProduct] = useState(clip.product || null);
+    const [showProductModal, setShowProductModal] = useState(false);
     const [editError, setEditError] = useState(null);
 
     const [clipDuration, setClipDuration] = useState(() => {
@@ -1015,6 +1019,16 @@ export default function ResultCard({ clip, index, jobId, durable, uploadPostKey,
                         {isTranslating ? 'translating…' : 'dub voice'}
                     </button>
 
+                    {!isManaged && (
+                        <button
+                            onClick={() => setShowProductModal(true)}
+                            className={QUIET_BTN}
+                        >
+                            <Package size={16} className={`${product ? 'text-brass' : 'text-muted'} group-hover:text-brass transition-colors shrink-0`} />
+                            {product ? 'with product' : 'product'}
+                        </button>
+                    )}
+
                     <button
                         onClick={() => setShowModal(true)}
                         className="btn-primary flex-col gap-1 py-2.5 sm:py-2 px-1 text-[11px] leading-none rounded-input whitespace-nowrap"
@@ -1124,6 +1138,12 @@ export default function ResultCard({ clip, index, jobId, durable, uploadPostKey,
                     button are downstream of this: on a tiktok draft neither
                     travels. See TikTokDraftNotice. */}
                 {platforms.tiktok && <TikTokDraftNotice />}
+
+                {product && (
+                    <div className="mb-4 text-xs lowercase text-muted flex items-center gap-2">
+                        <Package size={14} className="text-brass shrink-0" /> posts with the product video {product.layout === 'stack' ? 'below' : 'at the end'}
+                    </div>
+                )}
 
                 <div className="space-y-4">
                     {/* Title & Description */}
@@ -1241,6 +1261,15 @@ export default function ResultCard({ clip, index, jobId, durable, uploadPostKey,
                 isProcessing={isTranslating}
                 videoUrl={currentVideoUrl}
                 hasApiKey={!!elevenLabsKey}
+            />
+
+            <ProductModal
+                isOpen={showProductModal}
+                onClose={() => setShowProductModal(false)}
+                jobId={jobId}
+                clipIndex={index}
+                current={product}
+                onChange={setProduct}
             />
 
             {showWatermarkModal && (
