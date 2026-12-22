@@ -133,3 +133,15 @@ def test_a_rejected_key_raises_with_zernio_message(zernio):
     with pytest.raises(z.ZernioError, match="Invalid API key") as err:
         z.status("bad", "missing")
     assert err.value.status_code == 401
+
+
+def test_tiktok_direct_post_sends_no_draft_flag(zernio, clip, monkeypatch):
+    monkeypatch.setattr(z, "TIKTOK_DRAFT", False)
+    z.publish("k", "Nadia", ["tiktok"], clip, "c", "t")
+    assert "draft" not in _post_body(zernio)["tiktokSettings"]
+
+
+def test_tiktok_media_upload_mode_sends_a_draft(zernio, clip, monkeypatch):
+    monkeypatch.setattr(z, "TIKTOK_DRAFT", True)
+    z.publish("k", "Nadia", ["tiktok"], clip, "c", "t")
+    assert _post_body(zernio)["tiktokSettings"]["draft"] is True

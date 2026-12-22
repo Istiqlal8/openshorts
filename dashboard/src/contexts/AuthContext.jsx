@@ -204,6 +204,8 @@ export function AuthProvider({ children }) {
     localLlm: config.localLlm || null,
     googleAuthEnabled: config.googleAuthEnabled,
     jobRetentionSeconds: config.jobRetentionSeconds || null,
+    // An older server sends no flag: it always made TikTok drafts.
+    tiktokDraft: config.tiktokDraft !== false,
     loading,
     signingIn,
     user: me?.user || null,
