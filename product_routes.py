@@ -2,9 +2,11 @@
 import asyncio
 import os
 import uuid
+from typing import List, Optional
 
 from fastapi import APIRouter, File, Form, HTTPException, Request, UploadFile
 from fastapi.responses import FileResponse
+from pydantic import BaseModel
 
 import product_videos
 import team_identity
@@ -12,6 +14,7 @@ import team_identity
 router = APIRouter()
 MAX_UPLOAD_BYTES = int(os.environ.get("PRODUCT_MAX_UPLOAD_MB", "500")) * 1024 * 1024
 _CHUNK = 1024 * 1024
+MAX_PAGE = 100
 
 
 def _self_host_only():
@@ -42,10 +45,39 @@ async def _save_upload(file: UploadFile) -> str:
     return tmp
 
 
+def _matching(q):
+    q = (q or "").strip().lower()
+    rows = product_videos.list_products()
+    if not q:
+        return rows
+    return [r for r in rows if q in f"{r.get('name', '')} {r.get('added_by') or ''}".lower()]
+
+
 @router.get("/api/products")
-async def list_products():
+async def list_products(q: str = "", offset: int = 0, limit: Optional[int] = None):
+    """All products, or one page of them with the total when ``limit`` is set."""
     _self_host_only()
-    return {"products": [_public(r) for r in product_videos.list_products()]}
+    rows = _matching(q)
+    if limit is None:
+        return {"products": [_public(r) for r in rows]}
+    offset = max(0, offset)
+    page = rows[offset:offset + max(1, min(MAX_PAGE, limit))]
+    return {"total": len(rows), "products": [_public(r) for r in page]}
+
+
+class BulkDelete(BaseModel):
+    ids: List[str] = []
+    all_matching: bool = False
+    q: str = ""
+
+
+@router.post("/api/products/bulk-delete")
+async def bulk_delete(body: BulkDelete):
+    """Delete the listed products, or every product matching ``q``."""
+    _self_host_only()
+    ids = [r["id"] for r in _matching(body.q)] if body.all_matching else body.ids
+    deleted = sum(1 for pid in ids if product_videos.delete_product(pid))
+    return {"deleted": deleted}
 
 
 @router.post("/api/products")

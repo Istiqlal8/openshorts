@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useRef, useMemo } from 'react';
-import { Upload, Sparkles, Youtube, Instagram, Share2, ChevronDown, Check, Activity, LayoutDashboard, Settings, Plus, History, X, Terminal, Shield, LayoutGrid, Image, Globe, RotateCcw, Calendar, AlertTriangle, KeyRound, Bot, Users, Smartphone, ExternalLink, Copy, CheckCircle2, Mail, Loader2, Download, Menu, Lock, Rocket, Layers } from 'lucide-react';
+import { Upload, Sparkles, Youtube, Instagram, Share2, ChevronDown, Check, Activity, LayoutDashboard, Settings, Plus, History, X, Terminal, Shield, LayoutGrid, Image, Globe, RotateCcw, Calendar, AlertTriangle, KeyRound, Bot, Users, Smartphone, ExternalLink, Copy, CheckCircle2, Mail, Loader2, Download, Menu, Lock, Rocket, Layers, Package } from 'lucide-react';
 import KeyInput from './components/KeyInput';
 import GroqKeyInput from './components/GroqKeyInput';
 import { groqHeader } from './lib/groqKey';
@@ -31,6 +31,7 @@ import AutopilotTab from './components/AutopilotTab';
 import BatchTab from './components/BatchTab';
 import TeamTab from './components/TeamTab';
 import ResultsTab from './components/ResultsTab';
+import ProductsTab from './components/ProductsTab';
 import ProfileMenu from './components/ProfileMenu';
 import Modal from './components/ui/Modal';
 import { useAuth } from './contexts/AuthContext';
@@ -974,7 +975,7 @@ function App() {
   // dropped so a reload does not keep forcing the tab.
   const [autopilotConnected, setAutopilotConnected] = useState(false);
   useEffect(() => {
-    const DEEP_LINK_TABS = ['autopilot', 'batch', 'results', 'team', 'history', 'settings', 'thumbnails', 'dashboard', 'saasshorts'];
+    const DEEP_LINK_TABS = ['autopilot', 'batch', 'results', 'products', 'team', 'history', 'settings', 'thumbnails', 'dashboard', 'saasshorts'];
     const apply = () => {
       const hash = window.location.hash || '';
       if (!hash.startsWith('#app?')) return;
@@ -1305,6 +1306,7 @@ function App() {
     // Self-host only: many links into the server queue at once.
     ...(!billingEnabled ? [{ id: 'batch', ord: '02', icon: Layers, label: 'Batch', short: 'batch' }] : []),
     ...(!billingEnabled ? [{ id: 'results', ord: '02', icon: History, label: 'Results', short: 'results' }] : []),
+    ...(!billingEnabled ? [{ id: 'products', ord: '02', icon: Package, label: 'Products', short: 'products' }] : []),
     ...(!billingEnabled ? [{ id: 'team', ord: '07', icon: Users, label: 'Team', short: 'team' }] : []),
     { id: 'saasshorts', ord: '03', icon: Sparkles, label: 'AI Shorts', short: 'ai shorts', byok: true, primary: true },
     { id: 'ai-agent', ord: '04', icon: Bot, label: 'AI Agent', short: 'agent', byok: true },
@@ -2064,6 +2066,14 @@ function App() {
             <div className="h-full overflow-y-auto custom-scrollbar animate-fade">
               <div className="max-w-6xl mx-auto p-4 sm:p-6 md:p-8">
                 <ResultsTab onOpenJob={openBatchJob} />
+              </div>
+            </div>
+          )}
+
+          {activeTab === 'products' && (
+            <div className="h-full overflow-y-auto custom-scrollbar animate-fade">
+              <div className="max-w-6xl mx-auto p-4 sm:p-6 md:p-8">
+                <ProductsTab />
               </div>
             </div>
           )}

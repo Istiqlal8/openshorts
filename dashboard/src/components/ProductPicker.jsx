@@ -6,11 +6,11 @@ import { apiJson, apiFetch } from '../lib/api';
 // The team's shared product-video library (/api/products): pick one, add one,
 // delete one. Selection is lifted to the parent.
 
-function errorText(e) {
+export function errorText(e) {
   return e?.detail || e?.message || 'Something went wrong.';
 }
 
-async function uploadProduct(file) {
+export async function uploadProduct(file) {
   const form = new FormData();
   form.append('name', file.name.replace(/\.[^.]+$/, ''));
   form.append('file', file);
