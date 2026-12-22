@@ -64,6 +64,15 @@ RUN mkdir -p /out && if [ "$GPU" = "1" ]; then \
     fi
 
 # Final stage
+# The dashboard, built here so the backend serves it (dashboard_static.py):
+# one container per deploy lets Coolify roll instead of stop-then-start.
+FROM node:18-alpine AS dashboard
+WORKDIR /dashboard
+COPY dashboard/package.json dashboard/package-lock.json* ./
+RUN npm ci --no-audit --no-fund
+COPY dashboard/ ./
+RUN npm run build
+
 FROM python:3.11-slim
 
 WORKDIR /app
@@ -132,6 +141,7 @@ RUN pip install --upgrade --pre --no-cache-dir "yt-dlp[default]" bgutil-ytdlp-po
 
 # Copy application code
 COPY . .
+COPY --from=dashboard /dashboard/dist /app/dashboard_dist
 
 # Every ffmpeg the app starts goes through bin/ffmpeg, which caps its decoder
 # and filter threads (docs/architecture/jobs-and-deploys.md). Uncapped, each

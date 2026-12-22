@@ -8490,3 +8490,9 @@ async def saasshorts_voices(
         ],
         "source": "defaults",
     }
+
+
+# The built dashboard at / (self-host image). Last on purpose: a mount at "/"
+# shadows every route registered after it.
+import dashboard_static as _dashboard_static
+_dashboard_static.mount(app, BILLING_ENABLED)
