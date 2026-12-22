@@ -34,6 +34,7 @@ import product_videos
 import member_keys
 import gemini_tts
 import tts_voice
+import product_voiceover
 import recut
 import layout_ranges
 import watermarked
@@ -6351,9 +6352,15 @@ class ClipProductRequest(BaseModel):
     layout: Optional[str] = "end"     # product_videos.LAYOUTS
 
 
-def _clip_product_file(job_id, clip):
+async def _product_voice(request):
+    """The caller's Gemini key and voice, for a product's spoken script."""
+    return {"api_key": await resolve_gemini(request), "voice": tts_voice.for_request(request)}
+
+
+def _clip_product_file(job_id, clip, voice=None):
     """The file to publish for a clip: combined with its product when it has
-    one (product_videos.render, cached). Blocking: run through to_thread."""
+    one (product_videos.render, cached), its script spoken in ``voice``
+    ({api_key, voice}) on the "end" layout. Blocking: run through to_thread."""
     filename = clip['video_url'].split('/')[-1]
     clip_path = os.path.join(OUTPUT_DIR, job_id, filename)
     choice = clip.get('product')
@@ -6363,10 +6370,17 @@ def _clip_product_file(job_id, clip):
     if not product:
         raise HTTPException(status_code=404, detail=(
             "This clip's product video was deleted from the library: pick another one or remove it."))
-    out = os.path.join(OUTPUT_DIR, job_id,
-                       product_videos.combined_name(filename, product['id'], choice['layout']))
+    vo = None
+    if choice['layout'] == 'end' and voice:
+        try:
+            vo = product_voiceover.prepare(product, voice['voice'], voice['api_key'], clip_path,
+                                           os.path.join(OUTPUT_DIR, job_id))
+        except gemini_tts.TTSError as e:
+            raise HTTPException(status_code=502, detail=f"Product voice-over: {e}")
+    out = os.path.join(OUTPUT_DIR, job_id, product_videos.combined_name(
+        filename, product['id'], choice['layout'], vo and vo['tag']))
     try:
-        return product_videos.render(clip_path, product, choice['layout'], out)
+        return product_videos.render(clip_path, product, choice['layout'], out, vo)
     except product_videos.ProductError as e:
         raise HTTPException(status_code=500, detail=str(e))
 
@@ -6402,7 +6416,8 @@ async def set_clip_product(req: ClipProductRequest, request: Request):
         raise HTTPException(status_code=404, detail="Product not found")
     clip = clips[req.clip_index]
     choice = {"id": req.product_id, "layout": req.layout} if req.product_id else None
-    path = await asyncio.to_thread(_clip_product_file, req.job_id, {**clip, 'product': choice})
+    path = await asyncio.to_thread(_clip_product_file, req.job_id, {**clip, 'product': choice},
+                                   await _product_voice(request))
     if choice:
         clip['product'] = choice
     else:
@@ -6453,7 +6468,8 @@ async def post_to_socials(req: SocialPostRequest, request: Request):
         if not os.path.exists(file_path):
              raise HTTPException(status_code=404, detail=f"Video file not found: {file_path}")
         if clip.get('product'):
-            file_path = await asyncio.to_thread(_clip_product_file, req.job_id, clip)
+            file_path = await asyncio.to_thread(_clip_product_file, req.job_id, clip,
+                                                await _product_voice(request))
 
         # Construct parameters for Upload-Post API
         # Fallbacks

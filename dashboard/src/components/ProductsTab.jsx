@@ -1,9 +1,10 @@
 import React, { useRef, useState } from 'react';
-import { Loader2, Plus, Trash2, Search, ChevronLeft, ChevronRight } from 'lucide-react';
+import { Loader2, Plus, Trash2, Search, ChevronLeft, ChevronRight, Pencil, Mic } from 'lucide-react';
 import { getApiUrl } from '../config';
 import useProducts, { PRODUCT_PAGE } from '../lib/useProducts';
 import { uploadProduct, errorText } from '../lib/productLibrary';
 import { CHECKBOX } from '../lib/checkbox';
+import ProductEditModal from './ProductEditModal';
 
 // Products: the team's shared product videos, the ones a clip can be combined with.
 function UploadButton({ p }) {
@@ -62,7 +63,7 @@ function SelectionBar({ p, pageIds }) {
   );
 }
 
-function ProductCard({ product, checked, onToggle }) {
+function ProductCard({ product, checked, onToggle, onEdit }) {
   const date = new Date(product.created_at * 1000).toLocaleDateString(undefined, { day: 'numeric', month: 'short' });
   return (
     <div className={`card p-0 overflow-hidden relative ${checked ? 'border-brass' : ''}`}>
@@ -71,7 +72,13 @@ function ProductCard({ product, checked, onToggle }) {
       <input type="checkbox" checked={checked} onChange={() => onToggle(product.id)}
         className={`${CHECKBOX} absolute top-2 left-2`} aria-label="Select" />
       <div className="px-2.5 py-2">
-        <p className="text-xs text-ink truncate" title={product.name}>{product.name}</p>
+        <div className="flex items-center gap-1.5">
+          <p className="text-xs text-ink truncate flex-1" title={product.name}>{product.name}</p>
+          {product.script && <Mic size={12} className="text-brass shrink-0" aria-label="voice-over" />}
+          <button onClick={() => onEdit(product)} className="text-muted hover:text-brass shrink-0" aria-label="Edit">
+            <Pencil size={12} />
+          </button>
+        </div>
         <p className="readout truncate">{Math.round(product.duration)}s · {date}</p>
         <p className="text-[11px] text-muted truncate">{product.added_by || '—'}</p>
       </div>
@@ -96,6 +103,7 @@ function Pager({ p }) {
 
 export default function ProductsTab() {
   const p = useProducts();
+  const [editing, setEditing] = useState(null);
   const products = p.data?.products || [];
   const pageIds = products.map((x) => x.id);
   return (
@@ -117,12 +125,14 @@ export default function ProductsTab() {
           <SelectionBar p={p} pageIds={pageIds} />
           <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-6 gap-3">
             {products.map((x) => (
-              <ProductCard key={x.id} product={x} checked={p.allMatching || p.selected.has(x.id)} onToggle={p.toggle} />
+              <ProductCard key={x.id} product={x} checked={p.allMatching || p.selected.has(x.id)}
+                onToggle={p.toggle} onEdit={setEditing} />
             ))}
           </div>
           <Pager p={p} />
         </>
       )}
+      <ProductEditModal product={editing} onClose={() => setEditing(null)} onSaved={p.reload} />
     </div>
   );
 }

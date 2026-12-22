@@ -119,3 +119,30 @@ def test_choice_rejects_an_unknown_layout(library):
 def test_top_layout_keeps_the_clip_duration_and_size(library, clip, product):
     info = pv.probe(pv.render(clip, product, "top", str(library / "top.mp4")))
     assert (info["width"], info["height"], round(info["duration"])) == (360, 640, 2)
+
+
+def _has_libass():
+    out = subprocess.run(["ffmpeg", "-hide_banner", "-filters"], capture_output=True, text=True).stdout
+    return " subtitles " in out
+
+
+@needs_ffmpeg
+def test_update_product_sets_the_script(product):
+    pv.update_product(product["id"], script="  Beli sekarang  ")
+    assert pv.get_product(product["id"])["script"] == "Beli sekarang"
+
+
+def test_update_unknown_product_is_none(library):
+    assert pv.update_product("nope", name="x") is None
+
+
+@needs_ffmpeg
+@pytest.mark.skipif(shutil.which("ffmpeg") and not _has_libass(), reason="ffmpeg without libass")
+def test_voiceover_stretches_the_product_segment_to_the_voice(library, clip, product):
+    import product_voiceover
+    voice = str(library / "vo.wav")
+    subprocess.run(["ffmpeg", "-v", "error", "-y", "-f", "lavfi", "-i", "sine=f=220:d=3", voice], check=True)
+    subs = product_voiceover.subtitles("Beli buku ini sekarang juga ya", 3, 360, 640, str(library / "s.ass"))
+    out = pv.render(clip, product, "end", str(library / "vo.mp4"),
+                    {"audio": voice, "subs": subs, "seconds": 3})
+    assert round(pv.probe(out)["duration"]) == 6   # 2 s clip + 3 s voice + 0.5 s tail

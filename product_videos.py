@@ -10,6 +10,9 @@ going stale. Two layouts:
 * ``stack`` - the clip on the top half, the product on the bottom half, for
   the clip's duration (the product loops); the clip's audio only.
 * ``top``   - the same, with the product on the top half.
+
+A product with a written script gets it spoken over its ``end`` segment, with
+subtitles (product_voiceover.py); the stacked layouts keep the clip's voice.
 """
 import json
 import os
@@ -18,13 +21,16 @@ import threading
 import time
 import uuid
 
-from ffmpeg_utils import LOUDNORM_FILTER, QUALITY_FAST, blurred_backdrop, video_encode_args
+from ffmpeg_utils import (LOUDNORM_FILTER, QUALITY_FAST, blurred_backdrop, escape_filter_value,
+                          video_encode_args)
 
 PRODUCTS_DIR = os.environ.get("PRODUCTS_DIR", "products")
 INDEX = "index.json"
 LAYOUTS = ("end", "stack", "top")
 STACKED = ("stack", "top")
 MAX_NAME = 80
+MAX_SCRIPT = 600
+VO_BED = 0.25   # the product's own sound under its voice-over
 _lock = threading.Lock()
 
 
@@ -88,6 +94,21 @@ def add_product(name, src_path, added_by=None):
     return row
 
 
+def update_product(product_id, name=None, script=None):
+    """Rename a product or set its voice-over script; None leaves a field as is."""
+    with _lock:
+        rows = _read_index()
+        row = next((r for r in rows if r.get("id") == product_id), None)
+        if row is None:
+            return None
+        if name is not None:
+            row["name"] = name.strip()[:MAX_NAME] or row["name"]
+        if script is not None:
+            row["script"] = script.strip()[:MAX_SCRIPT]
+        _write_index(rows)
+    return row
+
+
 def choice(product_id, layout):
     """The {id, layout} a clip stores, checked against the library."""
     if layout not in LAYOUTS:
@@ -148,15 +169,29 @@ def _loudnorm():
     return f",{LOUDNORM_FILTER}" if os.environ.get("AUDIO_NORMALIZE", "1").strip() != "0" else ""
 
 
-def _end_graph(clip, product):
-    """Clip, then the product fitted on a blurred copy of itself."""
+def _product_part(clip, product, vo):
+    """The product fitted on a blurred copy of itself: [pv] video, [pa2] audio."""
+    w, h, fps = clip["width"], clip["height"], clip["fps"]
+    trim = f"trim=duration={vo['seconds']:.3f},setpts=PTS-STARTPTS," if vo else ""
+    subs = f",subtitles=filename='{escape_filter_value(vo['subs'])}'" if vo else ""
+    video = (f"[1:v]{trim}split[pa][pb];[pa]{blurred_backdrop(w, h, 14)}[bg];"
+             f"[pb]scale={w}:{h}:force_original_aspect_ratio=decrease[fg];"
+             f"[bg][fg]overlay=(W-w)/2:(H-h)/2,setsar=1,fps={fps},format=yuv420p{subs}[pv];")
+    if not vo:
+        return video + _audio_in(1, product, "pa2")
+    bed = (f"[1:a]atrim=duration={vo['seconds']:.3f},asetpts=PTS-STARTPTS,aresample=48000,"
+           f"aformat=channel_layouts=stereo,volume={VO_BED}[bed];" if product["has_audio"] else
+           f"anullsrc=r=48000:cl=stereo,atrim=duration={vo['seconds']:.3f}[bed];")
+    return (video + bed + "[2:a]aresample=48000,aformat=channel_layouts=stereo,apad[vo];"
+            "[bed][vo]amix=inputs=2:duration=first:normalize=0[pa2];")
+
+
+def _end_graph(clip, product, vo=None):
+    """Clip, then the product; ``vo`` ({seconds, subs}) speaks its script over it."""
     w, h, fps = clip["width"], clip["height"], clip["fps"]
     return (
         f"[0:v]scale={w}:{h},setsar=1,fps={fps},format=yuv420p[cv];"
-        f"[1:v]split[pa][pb];[pa]{blurred_backdrop(w, h, 14)}[bg];"
-        f"[pb]scale={w}:{h}:force_original_aspect_ratio=decrease[fg];"
-        f"[bg][fg]overlay=(W-w)/2:(H-h)/2,setsar=1,fps={fps},format=yuv420p[pv];"
-        + _audio_in(0, clip, "ca") + _audio_in(1, product, "pa2")
+        + _product_part(clip, product, vo) + _audio_in(0, clip, "ca")
         + f"[cv][ca][pv][pa2]concat=n=2:v=1:a=1[v][araw];[araw]anull{_loudnorm()}[a]"
     )
 
@@ -175,8 +210,9 @@ def _stack_graph(clip, product_on_top=False):
     )
 
 
-def combined_name(clip_filename, product_id, layout):
-    return f"prod_{product_id}_{layout}_{os.path.basename(clip_filename)}"
+def combined_name(clip_filename, product_id, layout, voice_tag=None):
+    vo = f"vo{voice_tag}_" if voice_tag else ""
+    return f"prod_{product_id}_{layout}_{vo}{os.path.basename(clip_filename)}"
 
 
 def _fresh(out_path, *inputs):
@@ -184,8 +220,18 @@ def _fresh(out_path, *inputs):
             and all(os.path.getmtime(out_path) >= os.path.getmtime(p) for p in inputs))
 
 
-def render(clip_path, product, layout, out_path):
-    """Write the combined clip (reused while newer than both inputs)."""
+def _inputs(clip_path, src, layout, voiceover):
+    """ffmpeg inputs: the clip, the product (looped when it must outlast something), the voice."""
+    loop = ["-stream_loop", "-1"] if layout in STACKED or voiceover else []
+    voice = ["-i", voiceover["audio"]] if voiceover else []
+    return ["-i", clip_path, *loop, "-i", src, *voice]
+
+
+def render(clip_path, product, layout, out_path, voiceover=None):
+    """Write the combined clip (reused while newer than both inputs).
+
+    ``voiceover`` = {audio, subs}: the product's spoken script, for ``end`` only.
+    """
     if layout not in LAYOUTS:
         raise ProductError(f"Unknown layout {layout!r}.")
     src = video_path(product)
@@ -197,11 +243,15 @@ def render(clip_path, product, layout, out_path):
     if not clip or not prod:
         raise ProductError("A video could not be read.")
     stacked = layout in STACKED
-    loop = ["-stream_loop", "-1"] if stacked else []
-    graph = _stack_graph(clip, layout == "top") if stacked else _end_graph(clip, prod)
+    voiceover = None if stacked else voiceover
+    if stacked:
+        graph = _stack_graph(clip, layout == "top")
+    else:
+        graph = _end_graph(clip, prod, voiceover and {
+            "seconds": max(prod["duration"], voiceover["seconds"] + 0.5), "subs": voiceover["subs"]})
     duration = ["-t", f"{clip['duration']:.3f}"] if stacked else []
     tmp = out_path + ".part.mp4"
-    cmd = (["ffmpeg", "-y", "-i", clip_path, *loop, "-i", src, "-filter_complex", graph,
+    cmd = (["ffmpeg", "-y", *_inputs(clip_path, src, layout, voiceover), "-filter_complex", graph,
             "-map", "[v]", "-map", "[a]", *duration, *video_encode_args(QUALITY_FAST),
             "-c:a", "aac", "-b:a", "192k", "-movflags", "+faststart", tmp])
     result = subprocess.run(cmd, capture_output=True, text=True, timeout=1800)

@@ -95,6 +95,20 @@ async def add_product(request: Request, name: str = Form(""), file: UploadFile =
     return _public(row)
 
 
+class ProductUpdate(BaseModel):
+    name: Optional[str] = None
+    script: Optional[str] = None   # spoken over the product at the end of a clip
+
+
+@router.patch("/api/products/{product_id}")
+async def update_product(product_id: str, body: ProductUpdate):
+    _self_host_only()
+    row = product_videos.update_product(product_id, body.name, body.script)
+    if row is None:
+        raise HTTPException(status_code=404, detail="Product not found")
+    return _public(row)
+
+
 @router.delete("/api/products/{product_id}")
 async def delete_product(product_id: str):
     _self_host_only()

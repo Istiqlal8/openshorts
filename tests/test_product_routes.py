@@ -102,3 +102,13 @@ def test_bulk_delete_all_matching_follows_the_search(client):
     _seed(["Buku Iqro", "Mushaf", "Buku Doa"])
     client.post("/api/products/bulk-delete", json={"all_matching": True, "q": "buku"})
     assert [p["name"] for p in client.get("/api/products").json()["products"]] == ["Mushaf"]
+
+
+def test_patch_sets_the_voiceover_script(client):
+    _seed(["Buku"])
+    row = client.patch("/api/products/p0", json={"script": "Beli sekarang"}).json()
+    assert (row["script"], row["name"]) == ("Beli sekarang", "Buku")
+
+
+def test_patch_unknown_product_is_404(client):
+    assert client.patch("/api/products/nope", json={"name": "x"}).status_code == 404
