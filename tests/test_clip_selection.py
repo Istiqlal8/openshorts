@@ -308,3 +308,11 @@ class TestShortlistTarget:
     def test_degenerate_input_does_not_crash(self):
         assert shortlist_target(None) == 3
         assert shortlist_target("nonsense") == 3
+
+    def test_requested_clip_count_widens_shortlist(self, monkeypatch):
+        monkeypatch.setenv("CLIP_TARGET_MAX", "30")
+        assert shortlist_target(60 * 60) == 30
+
+    def test_requested_count_below_base_keeps_base(self, monkeypatch):
+        monkeypatch.setenv("CLIP_TARGET_MAX", "2")
+        assert shortlist_target(60 * 60) == 10

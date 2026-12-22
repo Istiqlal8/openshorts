@@ -194,7 +194,7 @@ function BatchForm({ knownUrls, onSubmit }) {
         </label>
         <label className="flex items-center gap-2 text-xs text-ink2">
           Clips
-          <input type="number" min="1" max="15" step="1" value={clips} placeholder="auto"
+          <input type="number" min="1" max="100" step="1" value={clips} placeholder="auto"
             onChange={(e) => changeClips(e.target.value)} className="input-field w-20 py-1 text-sm" />
         </label>
         <button onClick={submit} disabled={submitting || links.length === 0} className="btn-primary">

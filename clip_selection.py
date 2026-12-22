@@ -73,12 +73,24 @@ def shortlist_target(video_duration):
     Scales with duration so a long video surfaces more candidates without
     exploding the detail call, floored at 3 so a short one still gets a
     choice. ``score_batches`` exists to make this number reachable.
+
+    A requested clip count (``CLIP_TARGET_MAX``) above that widens the
+    shortlist to match: asking for 30 clips from 10 windows mostly returns
+    10. The caller slices the scored list, so it never exceeds the windows
+    the video actually has.
     """
+    import os
+
     try:
         seconds = float(video_duration or 0)
     except (TypeError, ValueError):
         seconds = 0.0
-    return max(3, min(10, int(seconds // 90) + 2))
+    base = max(3, min(10, int(seconds // 90) + 2))
+    try:
+        wanted = int(os.environ.get("CLIP_TARGET_MAX") or 0)
+    except ValueError:
+        wanted = 0
+    return max(base, wanted)
 
 
 def score_batches(windows, batch_size):
