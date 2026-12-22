@@ -32,6 +32,8 @@ from s3_uploader import upload_job_artifacts, list_all_clips, upload_actor_to_s3
 import zernio_social
 import product_videos
 import member_keys
+import gemini_tts
+import tts_voice
 import recut
 import layout_ranges
 import watermarked
@@ -2720,6 +2722,8 @@ import groq_key
 import product_routes as _product_routes
 import member_key_routes as _member_key_routes
 app.include_router(_member_key_routes.router)
+import tts_routes as _tts_routes
+app.include_router(_tts_routes.router)
 app.include_router(_product_routes.router)
 
 
@@ -8273,7 +8277,16 @@ async def saasshorts_generate(
 
     if not fal_key:
         raise HTTPException(status_code=400, detail="Missing fal.ai API Key (X-Fal-Key header)")
-    if not elevenlabs_key:
+    # Self-host speaks with Gemini (gemini_tts.py): the Gemini key and the
+    # member's Settings voice, unless this request picked another Gemini voice.
+    gemini_voice = None
+    if not BILLING_ENABLED:
+        gemini_voice = {"api_key": await resolve_gemini(request),
+                        "voice": (req.voice_id if req.voice_id in gemini_tts.VOICES
+                                  else tts_voice.for_request(request))}
+        if not gemini_voice["api_key"]:
+            raise HTTPException(status_code=400, detail="Add a Gemini API key in Settings for the voice.")
+    elif not elevenlabs_key:
         raise HTTPException(status_code=400, detail="Missing ElevenLabs API Key (X-ElevenLabs-Key header)")
 
     # Support retry: reuse output_dir so cached assets (image, voice, head, broll) are kept
@@ -8374,6 +8387,7 @@ async def saasshorts_generate(
         "fal_key": fal_key,
         "elevenlabs_key": elevenlabs_key,
         "voice_id": req.voice_id or "21m00Tcm4TlvDq8ikWAM",
+        "gemini_tts": gemini_voice,
         "actor_description": req.actor_description,
         "selected_actor_path": selected_actor_path,
         "video_mode": req.video_mode,
@@ -8468,9 +8482,13 @@ async def saasshorts_status(job_id: str, request: Request):
 
 @app.get("/api/saasshorts/voices")
 async def saasshorts_voices(
+    request: Request,
     x_elevenlabs_key: Optional[str] = Header(None, alias="X-ElevenLabs-Key"),
 ):
-    """List available ElevenLabs voices."""
+    """List the voices AI Shorts can speak with: Gemini on self-host, else ElevenLabs."""
+    if not BILLING_ENABLED:
+        return {"voices": gemini_tts.voice_list(), "source": "gemini",
+                "current": tts_voice.for_request(request)}
     if x_elevenlabs_key:
         try:
             loop = asyncio.get_event_loop()

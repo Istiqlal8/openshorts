@@ -15,7 +15,7 @@ from cryptography.fernet import Fernet, InvalidToken
 
 KEYS_DIR = os.environ.get("MEMBER_KEYS_DIR", "data")
 FILE = "member_keys.json"
-NAMES = ("gemini", "zernio", "zernio_profile", "groq")
+NAMES = ("gemini", "zernio", "zernio_profile", "groq", "tts_voice")
 MAX_LEN = 500
 _lock = threading.Lock()
 

@@ -2,6 +2,7 @@ import React, { useState, useEffect, useRef, useMemo } from 'react';
 import { Upload, Sparkles, Youtube, Instagram, Share2, ChevronDown, Check, Activity, LayoutDashboard, Settings, Plus, History, X, Terminal, Shield, LayoutGrid, Image, Globe, RotateCcw, Calendar, AlertTriangle, KeyRound, Bot, Users, Smartphone, ExternalLink, Copy, CheckCircle2, Mail, Loader2, Download, Menu, Lock, Rocket, Layers, Package } from 'lucide-react';
 import KeyInput from './components/KeyInput';
 import GroqKeyInput from './components/GroqKeyInput';
+import VoiceSelect from './components/VoiceSelect';
 import { groqHeader } from './lib/groqKey';
 import { productFields } from './lib/productLibrary';
 import useMemberKeys from './lib/useMemberKeys';
@@ -1734,6 +1735,7 @@ function App() {
                 <>
               <KeyInput onKeySet={setApiKey} savedKey={apiKey} />
               <GroqKeyInput />
+              <VoiceSelect />
 
               <div className="card p-4 sm:p-6 mt-8">
                 <div className="flex flex-wrap items-center justify-between gap-2 mb-4">

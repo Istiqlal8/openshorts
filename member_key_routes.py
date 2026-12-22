@@ -16,6 +16,7 @@ class KeysUpdate(BaseModel):
     zernio: Optional[str] = None
     zernio_profile: Optional[str] = None
     groq: Optional[str] = None
+    tts_voice: Optional[str] = None
 
 
 def _member(request):

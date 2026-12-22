@@ -20,6 +20,7 @@ import subprocess
 
 from ffmpeg_utils import video_encode_args, DELIVERY, mark_ai_generated
 import httpx
+import gemini_tts
 from urllib.parse import urljoin
 from typing import Optional, List, Dict, Callable
 from concurrent.futures import ThreadPoolExecutor, as_completed
@@ -1389,9 +1390,12 @@ def generate_full_video(
 
         with ThreadPoolExecutor(max_workers=2) as executor:
             future_img = executor.submit(generate_actor_image, actor_desc, fal_key, actor_img) if need_img else None
-            future_voice = executor.submit(
+            gemini_voice = config.get("gemini_tts")  # self-host: Gemini instead of ElevenLabs
+            future_voice = (executor.submit(
+                gemini_tts.synthesize, full_narration, gemini_voice["api_key"], audio_path,
+                gemini_voice["voice"]) if gemini_voice else executor.submit(
                 generate_voiceover, full_narration, elevenlabs_key, audio_path, voice_id
-            ) if need_voice else None
+            )) if need_voice else None
 
             if future_img:
                 actor_img = future_img.result()

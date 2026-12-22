@@ -73,6 +73,8 @@ export default function SaaShortsTab({ geminiApiKey, elevenLabsKey, falKey, uplo
   const [shareToGallery, setShareToGallery] = useState(false);
   const [voices, setVoices] = useState([]);
   const [selectedVoice, setSelectedVoice] = useState('21m00Tcm4TlvDq8ikWAM');
+  // 'gemini' on self-host: the server speaks with Gemini, no ElevenLabs key.
+  const [voiceSource, setVoiceSource] = useState(null);
   const [actorDescription, setActorDescription] = useState('');
   const [editedNarration, setEditedNarration] = useState('');
   const [actorOptions, setActorOptions] = useState([]);
@@ -122,9 +124,7 @@ export default function SaaShortsTab({ geminiApiKey, elevenLabsKey, falKey, uplo
 
   // Fetch voices on mount
   useEffect(() => {
-    if (elevenLabsKey) {
-      fetchVoices();
-    }
+    fetchVoices();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [elevenLabsKey]);
 
@@ -187,11 +187,13 @@ export default function SaaShortsTab({ geminiApiKey, elevenLabsKey, falKey, uplo
   const fetchVoices = async () => {
     try {
       const res = await fetch(getApiUrl('/api/saasshorts/voices'), {
-        headers: { 'X-ElevenLabs-Key': elevenLabsKey },
+        headers: elevenLabsKey ? { 'X-ElevenLabs-Key': elevenLabsKey } : {},
       });
       if (res.ok) {
         const data = await res.json();
         setVoices(data.voices || []);
+        setVoiceSource(data.source || null);
+        if (data.source === 'gemini' && data.current) setSelectedVoice(data.current);
       }
     } catch (e) {
       console.error('Voices fetch error:', e);
@@ -268,7 +270,7 @@ export default function SaaShortsTab({ geminiApiKey, elevenLabsKey, falKey, uplo
       alert('fal.ai API key required. Set it in Settings.');
       return;
     }
-    if (!elevenLabsKey) {
+    if (!elevenLabsKey && voiceSource !== 'gemini') {
       alert('ElevenLabs API key required. Set it in Settings.');
       return;
     }
