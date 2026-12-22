@@ -297,7 +297,7 @@ function App() {
   const [apiKey, setApiKey] = useState(localStorage.getItem('gemini_key') || '');
   // Social API State - Load encrypted or plain
   const [uploadPostKey, setUploadPostKey] = useState(() => {
-    const stored = localStorage.getItem('uploadPostKey_v3');
+    const stored = localStorage.getItem('zernioKey_v1');
     if (stored) return decrypt(stored);
     return '';
   });
@@ -315,7 +315,7 @@ function App() {
     return '';
   });
 
-  const [uploadUserId, setUploadUserId] = useState(() => localStorage.getItem('uploadUserId') || '');
+  const [uploadUserId, setUploadUserId] = useState(() => localStorage.getItem('zernioProfile_v1') || '');
   const [userProfiles, setUserProfiles] = useState([]); // List of {username, connected: []}
   // Post-generation social nudge: shown at the results peak until the user
   // either connects a network or dismisses it. Only 2.7% of cloud users who
@@ -762,10 +762,10 @@ function App() {
 
   useEffect(() => {
     if (uploadPostKey) {
-      localStorage.setItem('uploadPostKey_v3', encrypt(uploadPostKey));
+      localStorage.setItem('zernioKey_v1', encrypt(uploadPostKey));
     }
     if (uploadUserId) {
-      localStorage.setItem('uploadUserId', uploadUserId);
+      localStorage.setItem('zernioProfile_v1', uploadUserId);
     }
   }, [uploadPostKey, uploadUserId]);
 
@@ -880,7 +880,7 @@ function App() {
     if (!uploadPostKey && !isManaged) return;
     try {
       const res = await apiFetch('/api/social/user', {
-        headers: uploadPostKey ? { 'X-Upload-Post-Key': uploadPostKey } : {}
+        headers: uploadPostKey ? { 'X-Zernio-Key': uploadPostKey } : {}
       });
       if (!res.ok) throw new Error("Failed to fetch");
       const data = await res.json();
@@ -1596,10 +1596,10 @@ function App() {
                 <AlertTriangle size={12} />
                 <span className="hidden md:inline">
                   {!geminiOk && !uploadPostKey
-                    ? 'Gemini & Upload-Post keys missing'
+                    ? 'Gemini & Zernio keys missing'
                     : !geminiOk
                       ? 'Gemini API Key Missing'
-                      : 'Upload-Post API Key Missing'}
+                      : 'Zernio API Key Missing'}
                 </span>
                 <span className="md:hidden">keys missing</span>
               </button>
@@ -1616,10 +1616,10 @@ function App() {
                 <span className="font-medium text-ink">Required API keys missing.</span>{' '}
                 <span className="text-muted">
                   {!geminiOk && !uploadPostKey
-                    ? 'Set your Gemini and Upload-Post API keys to use OpenShorts.'
+                    ? 'Set your Gemini and Zernio API keys to use OpenShorts.'
                     : !geminiOk
                       ? 'Set your Gemini API key to use OpenShorts.'
-                      : 'Set your Upload-Post API key to use OpenShorts.'}
+                      : 'Set your Zernio API key to use OpenShorts.'}
                 </span>
               </div>
             </div>
@@ -1732,35 +1732,34 @@ function App() {
                   <span className="badge-warn">Required</span>
                 </div>
                 <p className="text-xs text-muted mb-6 leading-relaxed">
-                  Required to publish your clips to TikTok, Instagram Reels, and YouTube Shorts via <strong>Upload-Post</strong>.
-                  Includes a <strong>free tier</strong> (no credit card required).
+                  Required to publish your clips to TikTok, Instagram Reels, and YouTube Shorts via <strong>Zernio</strong>.
                 </p>
                 <div className="space-y-4">
-                  <label className="block text-sm text-muted">Upload-Post API Key</label>
+                  <label className="block text-sm text-muted">Zernio API Key</label>
                   <div className="flex flex-col sm:flex-row gap-2">
                     <input
                       type="password"
                       value={uploadPostKey}
                       onChange={(e) => setUploadPostKey(e.target.value)}
                       className="input-field"
-                      placeholder="ey..."
+                      placeholder="sk_..."
                     />
                     <button onClick={fetchUserProfiles} className="btn-quiet py-2 px-4 text-sm">
                       Connect
                     </button>
                   </div>
                   <div className="text-xs text-muted leading-relaxed">
-                    Connect your Upload-Post account to enable one-click publishing.
+                    Connect your Zernio account to enable one-click publishing.
                     <div className="mt-3 grid grid-cols-1 sm:grid-cols-3 gap-2">
-                      <a href="https://app.upload-post.com/login" target="_blank" rel="noopener noreferrer" className="p-2 border border-rule rounded-input hover:bg-paper3 transition-colors flex flex-col gap-1">
+                      <a href="https://zernio.com/dashboard" target="_blank" rel="noopener noreferrer" className="p-2 border border-rule rounded-input hover:bg-paper3 transition-colors flex flex-col gap-1">
                         <span className="text-ink2 font-medium">1. Login</span>
                         <span className="text-xs text-muted">Register account</span>
                       </a>
-                      <a href="https://app.upload-post.com/manage-users" target="_blank" rel="noopener noreferrer" className="p-2 border border-rule rounded-input hover:bg-paper3 transition-colors flex flex-col gap-1">
+                      <a href="https://zernio.com/dashboard" target="_blank" rel="noopener noreferrer" className="p-2 border border-rule rounded-input hover:bg-paper3 transition-colors flex flex-col gap-1">
                         <span className="text-ink2 font-medium">2. Profiles</span>
                         <span className="text-xs text-muted">Create & Connect</span>
                       </a>
-                      <a href="https://app.upload-post.com/api-keys" target="_blank" rel="noopener noreferrer" className="p-2 border border-rule rounded-input hover:bg-paper3 transition-colors flex flex-col gap-1">
+                      <a href="https://zernio.com/dashboard/api-keys" target="_blank" rel="noopener noreferrer" className="p-2 border border-rule rounded-input hover:bg-paper3 transition-colors flex flex-col gap-1">
                         <span className="text-ink2 font-medium">3. API Key</span>
                         <span className="text-xs text-muted">Generate key</span>
                       </a>
@@ -2491,7 +2490,7 @@ function App() {
           ? 'Required API Keys Missing'
           : !geminiOk
             ? 'Gemini API Key Required'
-            : 'Upload-Post API Key Required'}
+            : 'Zernio API Key Required'}
         footer={
           <div className="flex gap-3">
             <button
@@ -2511,7 +2510,7 @@ function App() {
       >
         <div className="space-y-4">
           <p className="text-sm text-muted">
-            OpenShorts needs both a <strong className="text-ink2">Gemini</strong> API key and an <strong className="text-ink2">Upload-Post</strong> API key. Both have free tiers.
+            OpenShorts needs both a <strong className="text-ink2">Gemini</strong> API key and a <strong className="text-ink2">Zernio</strong> API key.
           </p>
 
           {/* Gemini block */}
@@ -2542,26 +2541,26 @@ function App() {
             )}
           </div>
 
-          {/* Upload-Post block */}
+          {/* Zernio block */}
           <div className={`rounded-input p-4 space-y-2 border ${!uploadPostKey ? 'border-rule2' : 'border-rule opacity-70'}`}>
             <p className="text-xs font-medium text-ink flex items-center gap-2">
               {uploadPostKey ? <Check size={12} className="text-ok" /> : <AlertTriangle size={12} className="text-warn" />}
-              Upload-Post API Key {uploadPostKey && <span className="text-ok">— set</span>}
+              Zernio API Key {uploadPostKey && <span className="text-ok">— set</span>}
             </p>
             {!uploadPostKey && (
               <>
                 <p className="text-xs text-muted">
-                  Required to publish your clips to TikTok, Instagram Reels, and YouTube Shorts. Free tier available, no credit card needed.
+                  Required to publish your clips to TikTok, Instagram Reels, and YouTube Shorts.
                 </p>
                 <ol className="text-xs text-muted space-y-1 list-decimal list-inside">
-                  <li>Register at <a href="https://app.upload-post.com/login" target="_blank" rel="noopener noreferrer" className="text-brass underline">app.upload-post.com</a></li>
+                  <li>Register at <a href="https://zernio.com/dashboard" target="_blank" rel="noopener noreferrer" className="text-brass underline">zernio.com</a></li>
                   <li>Connect your TikTok, Instagram, or YouTube accounts</li>
-                  <li>Go to <a href="https://app.upload-post.com/api-keys" target="_blank" rel="noopener noreferrer" className="text-brass underline">API Keys</a> and generate one</li>
+                  <li>Go to <a href="https://zernio.com/dashboard/api-keys" target="_blank" rel="noopener noreferrer" className="text-brass underline">API Keys</a> and generate one</li>
                   <li>Paste it below</li>
                 </ol>
                 <input
                   type="text"
-                  placeholder="Paste your Upload-Post API key here..."
+                  placeholder="Paste your Zernio API key here..."
                   className="input-field"
                   onKeyDown={(e) => {
                     if (e.key === 'Enter' && e.target.value.trim()) {

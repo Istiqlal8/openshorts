@@ -293,7 +293,7 @@ export default function ResultCard({ clip, index, jobId, durable, uploadPostKey,
     const handleConnectAccounts = () => {
         setShowModal(false);
         if (onConnectSocials) onConnectSocials();
-        else window.open('https://app.upload-post.com', '_blank', 'noopener');
+        else window.open('https://zernio.com/dashboard', '_blank', 'noopener');
     };
 
     // Initialize/Reset form when modal opens

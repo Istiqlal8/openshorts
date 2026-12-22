@@ -203,7 +203,7 @@ export default function ScheduleWeekModal({ isOpen, onClose, clips, jobId, uploa
                 </button>
             ) : (
                 <a
-                    href="https://app.upload-post.com/calendar"
+                    href="https://zernio.com/dashboard"
                     target="_blank"
                     rel="noopener noreferrer"
                     className="btn-primary flex-1 no-underline"
@@ -229,7 +229,7 @@ export default function ScheduleWeekModal({ isOpen, onClose, clips, jobId, uploa
             {!canPost && (
                 <div className="mb-4 p-3 bg-warn/10 text-warn text-xs rounded-input flex items-start gap-2">
                     <AlertCircle size={14} className="mt-0.5 shrink-0" />
-                    <div>Set your Upload-Post API key in Settings first.</div>
+                    <div>Set your Zernio API key in Settings first.</div>
                 </div>
             )}
 

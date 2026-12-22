@@ -29,6 +29,7 @@ from fastapi.responses import HTMLResponse, FileResponse, JSONResponse
 from starlette.background import BackgroundTask
 from pydantic import BaseModel
 from s3_uploader import upload_job_artifacts, list_all_clips, upload_actor_to_s3, list_actor_gallery, upload_video_to_gallery, list_video_gallery
+import zernio_social
 import recut
 import layout_ranges
 import watermarked
@@ -204,8 +205,9 @@ async def resolve_upload_post(request: Request, body_key: Optional[str] = None):
         if managed_keys.has_active_entitlement(user):
             return managed_keys.upload_post_key(), user.upload_post_profile
         return None, None
-    header = request.headers.get("X-Upload-Post-Key")
-    key = header or body_key or os.environ.get("UPLOAD_POST_API_KEY")
+    # Self-host posts through Zernio (zernio_social.py) with the caller's key.
+    header = request.headers.get("X-Zernio-Key")
+    key = header or body_key or os.environ.get("ZERNIO_API_KEY")
     return key, None
 
 
@@ -6193,6 +6195,16 @@ class SocialPostRequest(BaseModel):
 import httpx
 
 
+async def _zernio(fn, *args):
+    """Run a blocking zernio_social call off the event loop; its refusals
+    become HTTP errors (a rejected key is the caller's 400, not a sign-out)."""
+    try:
+        return await asyncio.to_thread(fn, *args)
+    except zernio_social.ZernioError as e:
+        code = 400 if e.status_code in (401, 403) else e.status_code
+        raise HTTPException(status_code=code, detail=e.message)
+
+
 def _post_video_blocking(url, headers, data, file_path, filename, timeout):
     """Multipart POST of a video to Upload-Post. Blocking: call it through
     asyncio.to_thread from a request handler, never inline."""
@@ -6319,7 +6331,13 @@ async def post_to_socials(req: SocialPostRequest, request: Request):
         # Fallbacks
         final_title = req.title or clip.get('title', 'Viral Short')
         final_description = req.description or clip.get('video_description_for_instagram') or clip.get('video_description_for_tiktok') or "Check this out!"
-        
+
+        if not BILLING_ENABLED:
+            yt_title = youtube_title(req.title or clip.get('video_title_for_youtube_short', final_title))
+            return await _zernio(zernio_social.publish, upload_key, post_user, req.platforms,
+                                 file_path, final_description, yt_title,
+                                 req.scheduled_date, req.timezone)
+
         # Prepare form data
         url = "https://api.upload-post.com/api/upload"
         headers = {
@@ -6374,6 +6392,8 @@ async def post_to_socials(req: SocialPostRequest, request: Request):
             _post_request_owners[str(out["request_id"])] = await _owner_id(request)
         return out
 
+    except HTTPException:
+        raise
     except Exception as e:
         print(f"❌ Social Post Exception: {e}")
         raise HTTPException(status_code=500, detail=str(e))
@@ -6387,6 +6407,14 @@ async def social_post_status(request_id: str, request: Request):
     itself can still fail per platform, and the dashboard used to say "Posted
     successfully!" either way.
     """
+    if not BILLING_ENABLED:
+        # The caller's own Zernio key only reads that account's posts.
+        key, _ = await resolve_upload_post(request, None)
+        if not key:
+            return {"status": "unknown"}
+        data = await _zernio(zernio_social.status, key, request_id)
+        _log_post_failures(request_id, data["status"], data["results"])
+        return data
     owner = _post_request_owners.get(request_id)
     if owner is None:
         return {"status": "unknown"}
@@ -6465,72 +6493,20 @@ async def _managed_social_user(request, api_key, profile):
 
 @app.get("/api/social/user")
 async def get_social_user(request: Request):
-    """Proxy to fetch user profiles from Upload-Post.
+    """The caller's social profiles and what each has connected.
 
-    BYOK: uses the caller's key and returns all profiles on that account.
-    Managed: uses the server key but returns ONLY the caller's own profile.
+    Self-host: every Zernio profile on the caller's own key.
+    Managed: Upload-Post with the server key, ONLY the caller's own profile.
     """
     api_key, forced_profile = await resolve_upload_post(request, None)
     if not api_key:
-         raise HTTPException(status_code=400, detail="Missing X-Upload-Post-Key header")
+         raise HTTPException(status_code=400, detail="Missing X-Zernio-Key header")
 
     if BILLING_ENABLED:
         return await _managed_social_user(request, api_key, forced_profile)
 
-    url = "https://api.upload-post.com/api/uploadposts/users"
-    print(f"🔍 Fetching User ID from: {url}")
-    headers = {"Authorization": f"Apikey {api_key}"}
-    
-    async with httpx.AsyncClient(timeout=30.0) as client:
-        try:
-            resp = await client.get(url, headers=headers)
-            if resp.status_code != 200:
-                print(f"❌ Upload-Post User Fetch Error: {resp.text}")
-                raise HTTPException(status_code=resp.status_code, detail=f"Failed to fetch user: {resp.text}")
-            
-            data = resp.json()
-            # Never log the body: on the managed key it lists every profile
-            # on the account (usernames, redirect URLs), ~2 MB per call.
-            _n = len(data.get('profiles') or []) if isinstance(data, dict) else 0
-            print(f"🔍 Upload-Post users: {_n} profiles")
-            
-            user_id = None
-            # The structure is {'success': True, 'profiles': [{'username': '...'}, ...]}
-            profiles_list = []
-            if isinstance(data, dict):
-                 raw_profiles = data.get('profiles', [])
-                 if isinstance(raw_profiles, list):
-                     for p in raw_profiles:
-                         username = p.get('username')
-                         if username:
-                             # Determine connected platforms
-                             socials = p.get('social_accounts', {})
-                             connected = []
-                             # Check typical platforms
-                             for platform in ['tiktok', 'instagram', 'youtube']:
-                                 account_info = socials.get(platform)
-                                 # If it's a dict and typically has data, or just not empty string
-                                 if isinstance(account_info, dict):
-                                     connected.append(platform)
-                             
-                             profiles_list.append({
-                                 "username": username,
-                                 "connected": connected
-                             })
-            
-            # Managed users must only ever see their own profile.
-            if forced_profile is not None:
-                profiles_list = [p for p in profiles_list if p.get("username") == forced_profile]
-
-            if not profiles_list:
-                # Fallback if no profiles found
-                return {"profiles": [], "error": "No profiles found"}
-
-            return {"profiles": profiles_list}
-            
-            
-        except Exception as e:
-             raise HTTPException(status_code=500, detail=str(e))
+    profiles = await _zernio(zernio_social.profiles, api_key)
+    return {"profiles": profiles} if profiles else {"profiles": [], "error": "No profiles found"}
 
 
 # --- Social analytics (thin proxies over Upload-Post) ---
@@ -7501,6 +7477,13 @@ async def thumbnail_publish(
     def do_upload():
         """Runs in a thread via BackgroundTasks — does the actual multipart upload."""
         try:
+            if not BILLING_ENABLED:
+                result = zernio_social.publish(upload_key, post_user, ["youtube"], video_path,
+                                               description, youtube_title(title),
+                                               None, "UTC", thumb_path)
+                publish_jobs[publish_id]["status"] = "done"
+                publish_jobs[publish_id]["result"] = result
+                return
             upload_url = "https://api.upload-post.com/api/upload"
             headers = {"Authorization": f"Apikey {upload_key}"}
             data_payload = {
@@ -7830,6 +7813,11 @@ async def saasshorts_post_to_socials(req: SaaSPostRequest, request: Request):
         final_description = req.description or script.get("caption", "")
         if not final_description:
             final_description = script.get("full_narration", "Check this out!")
+
+        if not BILLING_ENABLED:
+            return await _zernio(zernio_social.publish, upload_key, post_user, req.platforms,
+                                 file_path, final_description, youtube_title(final_title),
+                                 req.scheduled_date, req.timezone)
 
         url = "https://api.upload-post.com/api/upload"
         headers = {"Authorization": f"Apikey {upload_key}"}
