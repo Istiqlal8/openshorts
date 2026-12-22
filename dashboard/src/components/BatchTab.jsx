@@ -22,7 +22,7 @@ function parseLinks(text, known = []) {
   return links;
 }
 
-async function submitLink(url, autoHook) {
+async function submitLink(url, { autoHook, clips }) {
   const res = await apiFetch('/api/process', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
@@ -30,6 +30,8 @@ async function submitLink(url, autoHook) {
       url, acknowledged: true, output_format: 'auto',
       auto_hook: autoHook ? '1' : '0',
       auto_hook_style: autoHook ? (localStorage.getItem('os_auto_hook_style_v2') || 'pill') : null,
+      // Blank = the AI decides from the video's length (about 6 for a long one).
+      target_clips: clips || null,
     }),
   });
   if (!res.ok) throw new Error((await res.text()).slice(0, 200));
@@ -143,11 +145,11 @@ function useBatchJobs() {
     return () => clearInterval(id);
   }, []);
 
-  const submit = async (links, autoHook) => {
+  const submit = async (links, options) => {
     setPending((p) => [...links.map((url) => ({ url, status: 'submitting' })), ...p]);
     for (const url of links) {
       try {
-        await submitLink(url, autoHook);
+        await submitLink(url, options);
         setPending((p) => p.filter((i) => i.url !== url));
       } catch (e) {
         setPending((p) => p.map((i) => (i.url === url ? { ...i, error: e.message || 'submit failed' } : i)));
@@ -165,11 +167,18 @@ function BatchForm({ knownUrls, onSubmit }) {
   const [autoHook, setAutoHook] = useState(() => {
     try { return localStorage.getItem('os_auto_hook') !== '0'; } catch { return true; }
   });
+  const [clips, setClips] = useState(() => {
+    try { return localStorage.getItem('os_batch_clips') || ''; } catch { return ''; }
+  });
   const links = parseLinks(text, knownUrls);
+  const changeClips = (value) => {
+    setClips(value);
+    try { localStorage.setItem('os_batch_clips', value); } catch { /* private mode */ }
+  };
   const submit = async () => {
     setSubmitting(true);
     setText('');
-    await onSubmit(links, autoHook);
+    await onSubmit(links, { autoHook, clips });
     setSubmitting(false);
   };
   return (
@@ -182,6 +191,11 @@ function BatchForm({ knownUrls, onSubmit }) {
           <input type="checkbox" checked={autoHook} onChange={(e) => setAutoHook(e.target.checked)}
             className="w-4 h-4 shrink-0 accent-[var(--color-accent)] cursor-pointer" />
           Hook
+        </label>
+        <label className="flex items-center gap-2 text-xs text-ink2">
+          Clips
+          <input type="number" min="1" max="15" step="1" value={clips} placeholder="auto"
+            onChange={(e) => changeClips(e.target.value)} className="input-field w-20 py-1 text-sm" />
         </label>
         <button onClick={submit} disabled={submitting || links.length === 0} className="btn-primary">
           {submitting ? <Loader2 size={16} className="animate-spin" /> : null}
