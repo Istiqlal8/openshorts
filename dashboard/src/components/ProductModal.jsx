@@ -5,15 +5,11 @@ import { apiJson } from '../lib/api';
 import Modal from './ui/Modal';
 import SegmentedControl from './ui/SegmentedControl';
 import ProductPicker from './ProductPicker';
+import { PRODUCT_LAYOUTS as LAYOUTS } from '../lib/productLibrary';
 
 // Attach a product video from the team library to one clip. The clip file is
 // untouched: posting and Schedule Week publish the combined file the server
 // renders from the clip's current version.
-
-const LAYOUTS = [
-  { value: 'end', label: 'at the end' },
-  { value: 'stack', label: 'top / bottom' },
-];
 
 function setClipProduct(jobId, clipIndex, productId, layout) {
   return apiJson('/api/clip/product', {

@@ -94,3 +94,28 @@ def test_render_refuses_a_product_whose_file_is_gone(library, clip, product):
     os.remove(pv.video_path(product))
     with pytest.raises(pv.ProductError, match="missing"):
         pv.render(clip, product, "end", str(library / "x.mp4"))
+
+
+def _graph_order(graph):
+    return graph.split("vstack")[0][-6:]
+
+
+def test_top_layout_puts_the_product_above_the_clip():
+    info = {"width": 360, "height": 640, "fps": 30, "has_audio": True, "duration": 2}
+    assert (_graph_order(pv._stack_graph(info, True)), _graph_order(pv._stack_graph(info))) == ("[p][c]", "[c][p]")
+
+
+def test_choice_rejects_a_missing_product(library):
+    with pytest.raises(pv.ProductError):
+        pv.choice("nope", "end")
+
+
+def test_choice_rejects_an_unknown_layout(library):
+    with pytest.raises(pv.ProductError):
+        pv.choice("nope", "sideways")
+
+
+@needs_ffmpeg
+def test_top_layout_keeps_the_clip_duration_and_size(library, clip, product):
+    info = pv.probe(pv.render(clip, product, "top", str(library / "top.mp4")))
+    assert (info["width"], info["height"], round(info["duration"])) == (360, 640, 2)

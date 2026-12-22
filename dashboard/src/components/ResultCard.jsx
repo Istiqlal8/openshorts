@@ -1141,7 +1141,7 @@ export default function ResultCard({ clip, index, jobId, durable, uploadPostKey,
 
                 {product && (
                     <div className="mb-4 text-xs lowercase text-muted flex items-center gap-2">
-                        <Package size={14} className="text-brass shrink-0" /> posts with the product video {product.layout === 'stack' ? 'below' : 'at the end'}
+                        <Package size={14} className="text-brass shrink-0" /> posts with the product video {{ stack: 'below', top: 'above' }[product.layout] || 'at the end'}
                     </div>
                 )}
 

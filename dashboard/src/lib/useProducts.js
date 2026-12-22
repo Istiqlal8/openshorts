@@ -1,6 +1,6 @@
 import { useState, useEffect, useRef } from 'react';
 import { apiJson } from './api';
-import { errorText } from '../components/ProductPicker';
+import { errorText } from './productLibrary';
 
 export const PRODUCT_PAGE = 24;
 

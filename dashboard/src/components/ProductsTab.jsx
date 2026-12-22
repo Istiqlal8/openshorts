@@ -2,8 +2,8 @@ import React, { useRef, useState } from 'react';
 import { Loader2, Plus, Trash2, Search, ChevronLeft, ChevronRight } from 'lucide-react';
 import { getApiUrl } from '../config';
 import useProducts, { PRODUCT_PAGE } from '../lib/useProducts';
-import { uploadProduct, errorText } from './ProductPicker';
-import { CHECKBOX } from './ResultsRow';
+import { uploadProduct, errorText } from '../lib/productLibrary';
+import { CHECKBOX } from '../lib/checkbox';
 
 // Products: the team's shared product videos, the ones a clip can be combined with.
 function UploadButton({ p }) {

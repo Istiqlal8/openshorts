@@ -2,6 +2,9 @@ import React, { useState, useEffect, useRef } from 'react';
 import { Loader2, Download, FolderOpen, X, CheckCircle2, AlertTriangle, Clock } from 'lucide-react';
 import { apiFetch, apiJson } from '../lib/api';
 import { groqHeader } from '../lib/groqKey';
+import ProductChoice from './ProductChoice';
+import { productFields } from '../lib/productLibrary';
+import { downloadZip } from '../lib/downloadZip';
 
 // Batch: paste many links, each becomes its own job in the server queue
 // (MAX_CONCURRENT_JOBS decides how many run at once; the rest wait in order).
@@ -23,7 +26,7 @@ function parseLinks(text, known = []) {
   return links;
 }
 
-async function submitLink(url, { autoHook, clips }) {
+async function submitLink(url, { autoHook, clips, product }) {
   const res = await apiFetch('/api/process', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', ...groqHeader() },
@@ -33,6 +36,7 @@ async function submitLink(url, { autoHook, clips }) {
       auto_hook_style: autoHook ? (localStorage.getItem('os_auto_hook_style_v2') || 'pill') : null,
       // Blank = the AI decides from the video's length (about 6 for a long one).
       target_clips: clips || null,
+      ...productFields(product),
     }),
   });
   if (!res.ok) throw new Error((await res.text()).slice(0, 200));
@@ -62,19 +66,6 @@ async function refreshJobs(known) {
     const prev = byId.get(j.job_id) || { jobId: j.job_id, url: j.source || j.job_id };
     return FINAL.includes(prev.status) ? prev : pollItem(prev);
   }));
-}
-
-export async function downloadZip(jobId) {
-  const res = await apiFetch(`/api/jobs/${jobId}/download-all`);
-  if (!res.ok) throw new Error(await res.text());
-  const url = URL.createObjectURL(await res.blob());
-  const a = document.createElement('a');
-  a.href = url;
-  a.download = `openshorts_clips_${jobId.slice(0, 8)}.zip`;
-  document.body.appendChild(a);
-  a.click();
-  a.remove();
-  URL.revokeObjectURL(url);
 }
 
 function StatusLabel({ item }) {
@@ -168,6 +159,7 @@ function BatchForm({ knownUrls, onSubmit }) {
   const [autoHook, setAutoHook] = useState(() => {
     try { return localStorage.getItem('os_auto_hook') !== '0'; } catch { return true; }
   });
+  const [product, setProduct] = useState(null);
   const [clips, setClips] = useState(() => {
     try { return localStorage.getItem('os_batch_clips') || ''; } catch { return ''; }
   });
@@ -179,7 +171,7 @@ function BatchForm({ knownUrls, onSubmit }) {
   const submit = async () => {
     setSubmitting(true);
     setText('');
-    await onSubmit(links, { autoHook, clips });
+    await onSubmit(links, { autoHook, clips, product });
     setSubmitting(false);
   };
   return (
@@ -187,6 +179,7 @@ function BatchForm({ knownUrls, onSubmit }) {
       <textarea value={text} onChange={(e) => setText(e.target.value)} rows={6}
         placeholder={'https://youtube.com/watch?v=...\nhttps://youtube.com/watch?v=...'}
         className="input-field w-full text-sm font-mono" />
+      <ProductChoice value={product} onChange={setProduct} />
       <div className="flex flex-wrap items-center justify-between gap-3 mt-3">
         <label className="flex items-center gap-2 text-xs text-ink2 cursor-pointer select-none">
           <input type="checkbox" checked={autoHook} onChange={(e) => setAutoHook(e.target.checked)}

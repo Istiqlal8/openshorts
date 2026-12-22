@@ -1,8 +1,9 @@
 import React, { useState } from 'react';
 import { Loader2, Download, RotateCcw, Search, ChevronLeft, ChevronRight } from 'lucide-react';
 import useTeamResults, { PAGE_SIZE } from '../lib/useTeamResults';
-import ResultsRow, { CHECKBOX } from './ResultsRow';
-import { downloadZip } from './BatchTab';
+import ResultsRow from './ResultsRow';
+import { CHECKBOX } from '../lib/checkbox';
+import { downloadZip } from '../lib/downloadZip';
 
 // Results: every job anyone on the team has run, newest first.
 function Toolbar({ r }) {

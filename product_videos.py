@@ -9,6 +9,7 @@ going stale. Two layouts:
 * ``end``   - the clip, then the product video as a closing segment.
 * ``stack`` - the clip on the top half, the product on the bottom half, for
   the clip's duration (the product loops); the clip's audio only.
+* ``top``   - the same, with the product on the top half.
 """
 import json
 import os
@@ -21,7 +22,8 @@ from ffmpeg_utils import LOUDNORM_FILTER, QUALITY_FAST, blurred_backdrop, video_
 
 PRODUCTS_DIR = os.environ.get("PRODUCTS_DIR", "products")
 INDEX = "index.json"
-LAYOUTS = ("end", "stack")
+LAYOUTS = ("end", "stack", "top")
+STACKED = ("stack", "top")
 MAX_NAME = 80
 _lock = threading.Lock()
 
@@ -84,6 +86,15 @@ def add_product(name, src_path, added_by=None):
     with _lock:
         _write_index(_read_index() + [row])
     return row
+
+
+def choice(product_id, layout):
+    """The {id, layout} a clip stores, checked against the library."""
+    if layout not in LAYOUTS:
+        raise ProductError(f"Unknown layout {layout!r}.")
+    if not get_product(product_id):
+        raise ProductError("That product video is not in the library.")
+    return {"id": product_id, "layout": layout}
 
 
 def delete_product(product_id):
@@ -150,15 +161,16 @@ def _end_graph(clip, product):
     )
 
 
-def _stack_graph(clip):
-    """Clip on the top half, product on the bottom half, both cover-cropped."""
+def _stack_graph(clip, product_on_top=False):
+    """Clip and product halves stacked, both cover-cropped; clip on top unless asked."""
     w, h, fps = clip["width"], clip["height"], clip["fps"]
     half = (h // 2) - (h // 2) % 2
     cover = f"scale={w}:{half}:force_original_aspect_ratio=increase,crop={w}:{half}"
+    order = "[p][c]" if product_on_top else "[c][p]"
     return (
-        f"[0:v]{cover},setsar=1,fps={fps}[top];"
-        f"[1:v]{cover},setsar=1,fps={fps}[bottom];"
-        f"[top][bottom]vstack=inputs=2,scale={w}:{h},format=yuv420p[v];"
+        f"[0:v]{cover},setsar=1,fps={fps}[c];"
+        f"[1:v]{cover},setsar=1,fps={fps}[p];"
+        f"{order}vstack=inputs=2,scale={w}:{h},format=yuv420p[v];"
         + _audio_in(0, clip, "araw").rstrip(";") + f";[araw]anull{_loudnorm()}[a]"
     )
 
@@ -184,9 +196,10 @@ def render(clip_path, product, layout, out_path):
     clip, prod = probe(clip_path), probe(src)
     if not clip or not prod:
         raise ProductError("A video could not be read.")
-    loop = ["-stream_loop", "-1"] if layout == "stack" else []
-    graph = _stack_graph(clip) if layout == "stack" else _end_graph(clip, prod)
-    duration = ["-t", f"{clip['duration']:.3f}"] if layout == "stack" else []
+    stacked = layout in STACKED
+    loop = ["-stream_loop", "-1"] if stacked else []
+    graph = _stack_graph(clip, layout == "top") if stacked else _end_graph(clip, prod)
+    duration = ["-t", f"{clip['duration']:.3f}"] if stacked else []
     tmp = out_path + ".part.mp4"
     cmd = (["ffmpeg", "-y", "-i", clip_path, *loop, "-i", src, "-filter_complex", graph,
             "-map", "[v]", "-map", "[a]", *duration, *video_encode_args(QUALITY_FAST),

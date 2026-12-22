@@ -3,6 +3,7 @@ import { Upload, Sparkles, Youtube, Instagram, Share2, ChevronDown, Check, Activ
 import KeyInput from './components/KeyInput';
 import GroqKeyInput from './components/GroqKeyInput';
 import { groqHeader } from './lib/groqKey';
+import { productFields } from './lib/productLibrary';
 import useMemberKeys from './lib/useMemberKeys';
 import MediaInput from './components/MediaInput';
 import McpConnectCard from './components/McpConnectCard';
@@ -1164,6 +1165,7 @@ function App() {
         // The stretch picked under the cost line (seconds); absent = whole video.
         source_start: data.sourceStart ?? null,
         source_end: data.sourceEnd ?? null,
+        ...productFields(data.product),
       };
 
       if (data.type === 'url') {

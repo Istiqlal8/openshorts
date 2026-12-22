@@ -3657,6 +3657,8 @@ async def process_endpoint(
     max_minutes: Optional[str] = Form(None),
     source_start: Optional[str] = Form(None),
     source_end: Optional[str] = Form(None),
+    product_id: Optional[str] = Form(None),
+    product_layout: Optional[str] = Form(None),
 ):
     api_key = await resolve_gemini(request)
     try:
@@ -3696,6 +3698,16 @@ async def process_endpoint(
         max_minutes = body.get("max_minutes")
         source_start = body.get("source_start")
         source_end = body.get("source_end")
+        product_id = body.get("product_id")
+        product_layout = body.get("product_layout")
+
+    # Every clip of the job combined with one product video (self-host library).
+    product_choice = None
+    if product_id and not BILLING_ENABLED:
+        try:
+            product_choice = product_videos.choice(str(product_id), product_layout or "end")
+        except product_videos.ProductError as e:
+            raise HTTPException(status_code=400, detail=str(e))
 
     # Normalize output format (auto = keep pipeline default).
     if output_format not in ("vertical", "horizontal", "square"):
@@ -3919,6 +3931,8 @@ async def process_endpoint(
     cmd.extend(["-o", job_output_dir])
     if output_format and output_format != "auto":
         cmd.extend(["--format", output_format])
+    if product_choice:  # in cmd, not env: the resume manifest keeps cmd
+        cmd.extend(["--product-id", product_choice["id"], "--product-layout", product_choice["layout"]])
 
     print(f"[attestation] job={job_id} ip={attestation['ip']} source={attestation['source']} ack=true")
 

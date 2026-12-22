@@ -1,24 +1,13 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Loader2, Plus, Trash2, Check } from 'lucide-react';
 import { getApiUrl } from '../config';
-import { apiJson, apiFetch } from '../lib/api';
+import { apiJson } from '../lib/api';
+import { errorText, uploadProduct } from '../lib/productLibrary';
 
 // The team's shared product-video library (/api/products): pick one, add one,
 // delete one. Selection is lifted to the parent.
 
-export function errorText(e) {
-  return e?.detail || e?.message || 'Something went wrong.';
-}
 
-export async function uploadProduct(file) {
-  const form = new FormData();
-  form.append('name', file.name.replace(/\.[^.]+$/, ''));
-  form.append('file', file);
-  const res = await apiFetch('/api/products', { method: 'POST', body: form });
-  const body = await res.json().catch(() => ({}));
-  if (!res.ok) throw new Error(body.detail || `Upload failed (${res.status})`);
-  return body;
-}
 
 function ProductTile({ product, selected, onSelect, onDelete }) {
   return (

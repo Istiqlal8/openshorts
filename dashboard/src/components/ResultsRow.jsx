@@ -1,8 +1,7 @@
 import React, { useState } from 'react';
 import { Loader2, Download, FolderOpen, CheckCircle2, AlertTriangle, Clock } from 'lucide-react';
-import { downloadZip } from './BatchTab';
-
-export const CHECKBOX = 'w-4 h-4 shrink-0 accent-[var(--color-accent)] cursor-pointer disabled:cursor-default disabled:opacity-30';
+import { downloadZip } from '../lib/downloadZip';
+import { CHECKBOX } from '../lib/checkbox';
 
 function StatusLabel({ job }) {
   if (job.status === 'completed') return <span className="text-brass flex items-center gap-1"><CheckCircle2 size={13} /> {job.clips ?? 0} clips</span>;

@@ -2347,6 +2347,10 @@ if __name__ == '__main__':
                         help="Output aspect: vertical/auto (9:16), horizontal (keep 16:9), square (1:1).")
     parser.add_argument('--transcript', type=str,
                         help="Path to a precomputed transcript JSON (transcribe_media shape); skips transcription.")
+    parser.add_argument('--product-id', type=str,
+                        help="Team product video every clip is published with (product_videos.py).")
+    parser.add_argument('--product-layout', type=str, default="end",
+                        help="Where that product goes: end, stack (below) or top (above).")
 
     args = parser.parse_args()
     output_format = args.format
@@ -2612,6 +2616,11 @@ if __name__ == '__main__':
             clips_data['output_format'] = output_format
             if source_subtitle_band:
                 clips_data['source_subtitle_band'] = source_subtitle_band
+            if args.product_id:
+                # Only the choice: the combined file is rendered when the clip
+                # is previewed or posted (app.py _clip_product_file).
+                for short in clips_data['shorts']:
+                    short['product'] = {"id": args.product_id, "layout": args.product_layout}
             metadata_file = os.path.join(output_dir, f"{video_title}_metadata.json")
             with open(metadata_file, 'w') as f:
                 json.dump(clips_data, f, indent=2)
