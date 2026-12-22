@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { Loader2, Download, FolderOpen, X, CheckCircle2, AlertTriangle, Clock } from 'lucide-react';
 import { apiFetch, apiJson } from '../lib/api';
+import { groqHeader } from '../lib/groqKey';
 
 // Batch: paste many links, each becomes its own job in the server queue
 // (MAX_CONCURRENT_JOBS decides how many run at once; the rest wait in order).
@@ -25,7 +26,7 @@ function parseLinks(text, known = []) {
 async function submitLink(url, { autoHook, clips }) {
   const res = await apiFetch('/api/process', {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
+    headers: { 'Content-Type': 'application/json', ...groqHeader() },
     body: JSON.stringify({
       url, acknowledged: true, output_format: 'auto',
       auto_hook: autoHook ? '1' : '0',

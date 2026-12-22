@@ -2714,6 +2714,7 @@ import team_identity
 import team_jobs
 import team_routes as _team_routes
 app.include_router(_team_routes.router)
+import groq_key
 import product_routes as _product_routes
 app.include_router(_product_routes.router)
 
@@ -3654,6 +3655,10 @@ async def process_endpoint(
     source_end: Optional[str] = Form(None),
 ):
     api_key = await resolve_gemini(request)
+    try:
+        member_groq_key = groq_key.from_request(request.headers, BILLING_ENABLED)
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e))
     if not api_key and not (llm_backend.active() and not BILLING_ENABLED):
         # Self-host with an OpenAI-compatible server configured needs no
         # Google key for the core pipeline: the moment picker runs there and
@@ -3770,6 +3775,8 @@ async def process_endpoint(
         env["GEMINI_API_KEY"] = api_key # Override with key from request
     else:
         env.pop("GEMINI_API_KEY", None)  # local-LLM job: main.py must not find a stale key
+    if member_groq_key:
+        env["GROQ_API_KEY"] = member_groq_key
     # The stdio fix above only covers this process. main.py prints an emoji on
     # its first line and configures nothing, so on a cp1252 console the child
     # still dies before it renders anything -- the server starts and every job
