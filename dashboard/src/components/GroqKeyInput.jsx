@@ -1,11 +1,16 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { Key, Check } from 'lucide-react';
-import { getGroqKey, setGroqKey } from '../lib/groqKey';
+import { getGroqKey, setGroqKey, GROQ_EVENT } from '../lib/groqKey';
 
 export default function GroqKeyInput() {
   const [key, setKey] = useState(getGroqKey);
   const [saved, setSaved] = useState(getGroqKey);
-  const save = () => { setGroqKey(key.trim()); setSaved(key.trim()); };
+  useEffect(() => {
+    const onChange = () => { setKey(getGroqKey()); setSaved(getGroqKey()); };
+    window.addEventListener(GROQ_EVENT, onChange);
+    return () => window.removeEventListener(GROQ_EVENT, onChange);
+  }, []);
+  const save = () => setGroqKey(key.trim());
   return (
     <div className="card p-4 sm:p-6 mb-8 animate-fade">
       <div className="flex items-center gap-3 mb-4">

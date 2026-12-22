@@ -3,6 +3,7 @@ import { Upload, Sparkles, Youtube, Instagram, Share2, ChevronDown, Check, Activ
 import KeyInput from './components/KeyInput';
 import GroqKeyInput from './components/GroqKeyInput';
 import { groqHeader } from './lib/groqKey';
+import useMemberKeys from './lib/useMemberKeys';
 import MediaInput from './components/MediaInput';
 import McpConnectCard from './components/McpConnectCard';
 import ResultCard from './components/ResultCard';
@@ -772,6 +773,10 @@ function App() {
       localStorage.setItem('zernioProfile_v1', uploadUserId);
     }
   }, [uploadPostKey, uploadUserId]);
+
+  useMemberKeys(!authLoading && !billingEnabled,
+    { gemini: apiKey, zernio: uploadPostKey, zernio_profile: uploadUserId },
+    { gemini: setApiKey, zernio: setUploadPostKey, zernio_profile: setUploadUserId });
 
   useEffect(() => {
     if (elevenLabsKey) {

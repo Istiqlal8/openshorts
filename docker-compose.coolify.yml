@@ -37,12 +37,16 @@ services:
       - CF_ACCOUNT_ID=${CF_ACCOUNT_ID:-}
       - CF_ACCESS_APP_ID=${CF_ACCESS_APP_ID:-}
       - CF_ACCESS_POLICY_ID=${CF_ACCESS_POLICY_ID:-}
+      # Encrypts each member's API keys at rest (member_keys.py); unset = keys stay in the browser.
+      - MEMBER_KEYS_SECRET=${MEMBER_KEYS_SECRET:-}
     volumes:
       - openshorts-output:/app/output
       - openshorts-uploads:/app/uploads
       # Team product-video library (product_videos.py): outside output/, so the
       # job retention sweep never touches it.
       - openshorts-products:/app/products
+      # Members' encrypted API keys (member_keys.py).
+      - openshorts-data:/app/data
       - openshorts-models:/app/.cache/huggingface
     cpus: ${BACKEND_CPUS:-4}
     mem_limit: ${BACKEND_MEM:-8g}
@@ -64,4 +68,5 @@ volumes:
   openshorts-output:
   openshorts-uploads:
   openshorts-products:
+  openshorts-data:
   openshorts-models:

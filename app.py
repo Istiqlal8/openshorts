@@ -31,6 +31,7 @@ from pydantic import BaseModel
 from s3_uploader import upload_job_artifacts, list_all_clips, upload_actor_to_s3, list_actor_gallery, upload_video_to_gallery, list_video_gallery
 import zernio_social
 import product_videos
+import member_keys
 import recut
 import layout_ranges
 import watermarked
@@ -175,7 +176,7 @@ async def resolve_gemini(request: Request) -> Optional[str]:
     Cloud (hosted) is PAID-ONLY: there is no BYOK for the core pipeline, so the
     ``X-Gemini-Key`` header is ignored — an entitled user (active plan or trial)
     gets the managed server key, everyone else gets ``None`` (→ 402, start trial).
-    Self-host keeps BYOK: header wins, else the env fallback.
+    Self-host keeps BYOK: header wins, then the member's stored key, then env.
     """
     if BILLING_ENABLED:
         user = await _user_from_request(request)
@@ -185,7 +186,7 @@ async def resolve_gemini(request: Request) -> Optional[str]:
     header = request.headers.get("X-Gemini-Key")
     if header:
         return header
-    return os.environ.get("GEMINI_API_KEY")
+    return member_keys.for_request(request, "gemini") or os.environ.get("GEMINI_API_KEY")
 
 
 async def resolve_upload_post(request: Request, body_key: Optional[str] = None):
@@ -208,7 +209,8 @@ async def resolve_upload_post(request: Request, body_key: Optional[str] = None):
         return None, None
     # Self-host posts through Zernio (zernio_social.py) with the caller's key.
     header = request.headers.get("X-Zernio-Key")
-    key = header or body_key or os.environ.get("ZERNIO_API_KEY")
+    key = (header or body_key or member_keys.for_request(request, "zernio")
+           or os.environ.get("ZERNIO_API_KEY"))
     return key, None
 
 
@@ -2716,6 +2718,8 @@ import team_routes as _team_routes
 app.include_router(_team_routes.router)
 import groq_key
 import product_routes as _product_routes
+import member_key_routes as _member_key_routes
+app.include_router(_member_key_routes.router)
 app.include_router(_product_routes.router)
 
 
@@ -3656,7 +3660,8 @@ async def process_endpoint(
 ):
     api_key = await resolve_gemini(request)
     try:
-        member_groq_key = groq_key.from_request(request.headers, BILLING_ENABLED)
+        member_groq_key = (groq_key.from_request(request.headers, BILLING_ENABLED)
+                           or (None if BILLING_ENABLED else member_keys.for_request(request, "groq")))
     except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e))
     if not api_key and not (llm_backend.active() and not BILLING_ENABLED):
