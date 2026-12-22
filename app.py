@@ -2717,6 +2717,20 @@ app.include_router(_team_routes.router)
 import product_routes as _product_routes
 app.include_router(_product_routes.router)
 
+
+def _team_result_view(job_id):
+    """Status and clip count of one job, for the team Results list."""
+    job = jobs.get(job_id) or _job_view_from_disk(job_id)
+    if job is None:
+        return {"status": "gone", "clips": None}
+    clips = (job.get("result") or {}).get("clips")
+    return {"status": _presented_status(job_id, job),
+            "clips": len(clips) if isinstance(clips, list) else None}
+
+
+import team_results as _team_results
+app.include_router(_team_results.make_router(_team_result_view, BILLING_ENABLED))
+
 # Enable CORS for frontend. Cloud mode locks this down to the configured origins;
 # self-host keeps the permissive wildcard it has always used.
 app.add_middleware(

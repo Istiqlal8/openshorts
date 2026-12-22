@@ -63,7 +63,7 @@ async function refreshJobs(known) {
   }));
 }
 
-async function downloadZip(jobId) {
+export async function downloadZip(jobId) {
   const res = await apiFetch(`/api/jobs/${jobId}/download-all`);
   if (!res.ok) throw new Error(await res.text());
   const url = URL.createObjectURL(await res.blob());
