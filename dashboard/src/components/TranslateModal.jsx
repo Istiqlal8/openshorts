@@ -36,7 +36,7 @@ const LANGUAGES = {
     "en": "English",
 };
 
-export default function TranslateModal({ isOpen, onClose, onTranslate, isProcessing, videoUrl, hasApiKey }) {
+export default function TranslateModal({ isOpen, onClose, onTranslate, isProcessing, videoUrl, hasApiKey, voiceBy = 'ElevenLabs' }) {
     const [targetLanguage, setTargetLanguage] = useState('es');
 
     if (!isOpen) return null;
@@ -86,7 +86,7 @@ export default function TranslateModal({ isOpen, onClose, onTranslate, isProcess
                 <div className="w-10 h-10 rounded-input bg-paper3 flex items-center justify-center shrink-0">
                     <Languages size={18} className="text-brass" />
                 </div>
-                <p className="text-xs text-muted">AI voice translation by ElevenLabs</p>
+                <p className="text-xs text-muted">AI voice translation by {voiceBy}</p>
             </div>
 
             {!hasApiKey && (

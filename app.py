@@ -4506,7 +4506,8 @@ async def _ensure_job_files(job_id: str, request: Request) -> bool:
 from editor import VideoEditor
 from subtitles import generate_srt, generate_ass, burn_subtitles, generate_srt_from_video, CAPTION_PRESETS
 from hooks import add_hook_to_video
-from translate import translate_video, get_supported_languages
+from translate import translate_video, get_supported_languages, SUPPORTED_LANGUAGES
+import gemini_dub
 from thumbnail import (analyze_video_for_titles, refine_titles, generate_thumbnail,
                        generate_youtube_description, extract_face_frames)
 
@@ -6137,8 +6138,14 @@ async def translate_clip(
     request: Request,
     x_elevenlabs_key: Optional[str] = Header(None, alias="X-ElevenLabs-Key")
 ):
-    """Translate a video clip to a different language using ElevenLabs dubbing."""
-    if not x_elevenlabs_key:
+    """Translate a clip's speech: Gemini on self-host (gemini_dub.py), else ElevenLabs dubbing."""
+    gemini_key = None
+    if not BILLING_ENABLED:
+        gemini_key = await resolve_gemini(request)
+        if not gemini_key:
+            raise HTTPException(status_code=400, detail="Add a Gemini API key in Settings to translate.")
+        voice = tts_voice.for_request(request)
+    elif not x_elevenlabs_key:
         raise HTTPException(status_code=400, detail="Missing X-ElevenLabs-Key header")
 
     await _ensure_job_files(req.job_id, request)
@@ -6183,6 +6190,9 @@ async def translate_clip(
     try:
         # Run translation in thread pool (blocking API calls)
         def run_translate():
+            if gemini_key:
+                language = SUPPORTED_LANGUAGES.get(req.target_language, req.target_language)
+                return gemini_dub.dub(input_path, output_path, language, gemini_key, voice)
             return translate_video(
                 video_path=input_path,
                 output_path=output_path,

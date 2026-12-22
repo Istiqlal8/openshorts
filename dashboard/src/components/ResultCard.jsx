@@ -83,7 +83,9 @@ export default function ResultCard({ clip, index, jobId, durable, uploadPostKey,
     const [showDescModal, setShowDescModal] = useState(false);
     const [showSubtitleModal, setShowSubtitleModal] = useState(false);
     const [showWatermarkModal, setShowWatermarkModal] = useState(false);
-    const { plan } = useAuth();
+    const { plan, billingEnabled } = useAuth();
+    // Self-host translates with Gemini on the server: no ElevenLabs key.
+    const canTranslate = !billingEnabled || !!elevenLabsKey;
     const videoRef = React.useRef(null);
     // Pristine base clip (no burned subtitles/hook), stable regardless of how
     // clip.video_url mutates after server edits. Used as the compositing base
@@ -638,7 +640,7 @@ export default function ResultCard({ clip, index, jobId, durable, uploadPostKey,
             const apiKey = elevenLabsKey;
             console.log('[Translate] API Key available:', !!apiKey);
 
-            if (!apiKey) {
+            if (!canTranslate) {
                 throw new Error("ElevenLabs API Key is missing. Please set it in Settings.");
             }
 
@@ -655,7 +657,7 @@ export default function ResultCard({ clip, index, jobId, durable, uploadPostKey,
                 method: 'POST',
                 headers: {
                     'Content-Type': 'application/json',
-                    'X-ElevenLabs-Key': apiKey
+                    ...(apiKey ? { 'X-ElevenLabs-Key': apiKey } : {}),
                 },
                 body: JSON.stringify(requestBody)
             });
@@ -1260,7 +1262,8 @@ export default function ResultCard({ clip, index, jobId, durable, uploadPostKey,
                 onTranslate={handleTranslate}
                 isProcessing={isTranslating}
                 videoUrl={currentVideoUrl}
-                hasApiKey={!!elevenLabsKey}
+                hasApiKey={canTranslate}
+                voiceBy={billingEnabled ? 'ElevenLabs' : 'Gemini'}
             />
 
             <ProductModal
