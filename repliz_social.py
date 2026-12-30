@@ -1,8 +1,8 @@
 """Social posting through Repliz (https://repliz.com), next to Zernio.
 
 One Repliz account serves the whole team: its keys are entered once in Settings
-(repliz_routes.py) and every connected TikTok / Instagram / YouTube account shows
-up as a profile named ``repliz:<account id>``. Blocking (httpx sync client):
+(repliz_routes.py) and every connected TikTok / Instagram / YouTube account tagged
+``clipper`` in Repliz shows up as a profile named ``repliz:<account id>``. Blocking (httpx sync client):
 call the public functions through ``asyncio.to_thread`` from a request handler.
 """
 import os
@@ -18,6 +18,9 @@ from zernio_social import PLATFORMS, TIKTOK_DRAFT, ZernioError
 
 API = os.environ.get("REPLIZ_API_URL", "https://api.repliz.com/public").rstrip("/")
 PREFIX = "repliz:"
+# The Repliz workspace is shared with other bots: only accounts carrying this
+# tag in Repliz are listed here or can be posted to.
+TAG = os.environ.get("REPLIZ_TAG", "clipper").strip().lower()
 # Row of the encrypted key store that belongs to the team, not to a member.
 TEAM = "@repliz"
 # Repliz schedule status -> the statuses the dashboard polls for.
@@ -74,18 +77,23 @@ def _message(resp) -> str:
         return f"error {resp.status_code}"
 
 
+def _is_ours(account) -> bool:
+    return TAG in [str(t).strip().lower() for t in account.get("tags") or []]
+
+
 def profiles(auth) -> list:
     """Connected accounts in the shape the dashboard's profile picker reads."""
     rows, page, pages = [], 1, 1
     while page <= pages:
         data = _call(auth, "GET", "/account", params={
-            "page": page, "limit": 100, "status": "connected", "types[]": list(PLATFORMS)})
+            "page": page, "limit": 100, "status": "connected",
+            "types[]": list(PLATFORMS), "tags[]": TAG})
         rows += data.get("docs") or []
         pages = data.get("totalPages") or 1
         page += 1
     return [{"username": PREFIX + a["_id"], "label": a.get("name") or a.get("username") or a["_id"],
              "connected": [a["type"]], "via": "repliz"}
-            for a in rows if a.get("type") in PLATFORMS and a.get("isConnected")]
+            for a in rows if a.get("type") in PLATFORMS and a.get("isConnected") and _is_ours(a)]
 
 
 def _publish_at(scheduled, timezone) -> str:
@@ -108,6 +116,8 @@ def publish(auth, profile, platforms, video_path, caption, youtube_title,
     """Host the video and create the Repliz schedule (due now when not
     scheduled). Same contract as ``zernio_social.publish``."""
     account = _call(auth, "GET", f"/account/{_id(profile)}")
+    if not _is_ours(account):
+        raise ReplizError(403, f"'{account.get('name')}' is not tagged '{TAG}' in Repliz.")
     platform = account.get("type")
     if set(platforms) != {platform}:
         raise ReplizError(400, f"'{account.get('name')}' only posts to {platform}.")

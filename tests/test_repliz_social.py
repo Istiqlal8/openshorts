@@ -14,7 +14,8 @@ import team_identity
 
 AUTH = ("ak", "sk")
 ACCOUNTS = [
-    {"_id": "tt1", "name": "Bunda", "type": "tiktok", "isConnected": True},
+    {"_id": "tt1", "name": "Bunda", "type": "tiktok", "isConnected": True, "tags": ["Clipper"]},
+    {"_id": "tt2", "name": "Bot", "type": "tiktok", "isConnected": True, "tags": []},
     {"_id": "fb1", "name": "Binar", "type": "facebook", "isConnected": True},
     {"_id": "ig1", "name": "Off", "type": "instagram", "isConnected": False},
 ]
@@ -35,6 +36,8 @@ def repliz(monkeypatch, tmp_path):
             return httpx.Response(200, json={"docs": ACCOUNTS, "totalPages": 1})
         if path == "/account/tt1":
             return httpx.Response(200, json=ACCOUNTS[0])
+        if path == "/account/tt2":
+            return httpx.Response(200, json=ACCOUNTS[1])
         if path == "/schedule/s1":
             return httpx.Response(200, json={"status": "error", "errorMessage": "too long",
                                              "account": {"type": "tiktok"}})
@@ -84,6 +87,12 @@ def test_publish_refuses_a_date_after_the_video_is_deleted(repliz):
 def test_publish_refuses_a_platform_the_account_is_not(repliz):
     with pytest.raises(r.ReplizError):
         publish(platforms=["tiktok", "youtube"])
+    assert repliz == []
+
+
+def test_publish_refuses_an_account_of_another_bot(repliz):
+    with pytest.raises(r.ReplizError):
+        r.publish(AUTH, "repliz:tt2", ["tiktok"], "/x/v.mp4", "caption", "yt")
     assert repliz == []
 
 

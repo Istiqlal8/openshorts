@@ -96,7 +96,7 @@ function Accounts({ accounts, busy, onDisconnect }) {
             <span className="readout">{a.connected.map((p) => NETWORKS[p]).join(', ')}</span>
           </li>
         ))}
-        {accounts.length === 0 && <li className="py-2.5 text-sm text-muted">No TikTok, Instagram or YouTube account in Repliz yet.</li>}
+        {accounts.length === 0 && <li className="py-2.5 text-sm text-muted">No accounts. Tag them "clipper" in Repliz.</li>}
       </ul>
       <button onClick={onDisconnect} disabled={busy} className="btn-ghost py-2 px-4 text-sm">Disconnect</button>
     </>
