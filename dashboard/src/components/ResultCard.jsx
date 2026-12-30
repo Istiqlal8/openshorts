@@ -12,6 +12,7 @@ import Modal from './ui/Modal';
 import SegmentedControl from './ui/SegmentedControl';
 import WatermarkModal, { watermarkNoticeDismissed } from './WatermarkModal';
 import TikTokDraftNotice from './TikTokDraftNotice';
+import { NETWORKS, asPicked, isRepliz, platformsFor } from '../lib/networks';
 import { useAuth } from '../contexts/AuthContext';
 import { renderInBrowser } from '../lib/renderInBrowser';
 
@@ -308,7 +309,9 @@ export default function ResultCard({ clip, index, jobId, durable, uploadPostKey,
     // unknown (profile list not loaded) — in that case nothing is gated.
     const knownConnections = Array.isArray(connectedPlatforms);
     const noAccountsConnected = knownConnections && connectedPlatforms.length === 0;
-    const platformOptions = knownConnections
+    const platformOptions = isRepliz(uploadUserId) && knownConnections
+        ? platformsFor(uploadUserId, connectedPlatforms).map((p) => ({ value: p, label: NETWORKS[p] }))
+        : knownConnections
         ? PLATFORM_OPTIONS.map((o) => (connectedPlatforms.includes(o.value) ? o : { ...o, disabled: true, hint: 'not connected' }))
         : PLATFORM_OPTIONS;
 
@@ -328,11 +331,7 @@ export default function ResultCard({ clip, index, jobId, durable, uploadPostKey,
             setPostResult(null);
             // Only preselect platforms the profile can actually publish to.
             if (knownConnections) {
-                setPlatforms({
-                    tiktok: connectedPlatforms.includes('tiktok'),
-                    instagram: connectedPlatforms.includes('instagram'),
-                    youtube: connectedPlatforms.includes('youtube'),
-                });
+                setPlatforms(asPicked(connectedPlatforms));
             }
         }
         // Reset only when the modal opens for a clip; connection changes while
@@ -1229,11 +1228,7 @@ export default function ResultCard({ clip, index, jobId, durable, uploadPostKey,
                             columns={3}
                             options={platformOptions}
                             value={Object.keys(platforms).filter(k => platforms[k])}
-                            onChange={(arr) => setPlatforms({
-                                tiktok: arr.includes('tiktok'),
-                                instagram: arr.includes('instagram'),
-                                youtube: arr.includes('youtube'),
-                            })}
+                            onChange={(arr) => setPlatforms(asPicked(arr))}
                         />
                     </div>
 

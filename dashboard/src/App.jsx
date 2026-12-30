@@ -16,6 +16,7 @@ import SaaShortsTab from './components/SaaShortsTab';
 import UGCGallery from './components/UGCGallery';
 import ScheduleWeekModal from './components/ScheduleWeekModal';
 import ReplizConnect from './components/ReplizConnect';
+import { NETWORKS } from './lib/networks';
 import ClipEditor from './components/ClipEditor';
 import ReframeEditor from './components/ReframeEditor';
 import UsageMeter from './components/UsageMeter';
@@ -215,6 +216,9 @@ const UserProfileSelector = ({ profiles, selectedUserId, onSelect, onConnect }) 
                         ? `Social profile ${profiles.indexOf(profile) + 1}`
                         : profile.label || profile.username}
                     </div>
+                    {profile.via === 'repliz' ? (
+                      <div className="readout mt-0.5">{profile.connected.map((p) => NETWORKS[p]).join(', ')}</div>
+                    ) : (
                     <div className="flex gap-2 mt-0.5">
                       {/* Status indicators */}
                       <div className={`flex items-center gap-1 ${profile.connected.includes('tiktok') ? 'text-ink2' : 'text-muted opacity-40'}`}>
@@ -227,6 +231,7 @@ const UserProfileSelector = ({ profiles, selectedUserId, onSelect, onConnect }) 
                         <Youtube size={10} />
                       </div>
                     </div>
+                    )}
                   </div>
                 </div>
                 {selectedUserId === profile.username && <Check size={14} className="text-brass shrink-0" />}
@@ -1915,7 +1920,7 @@ function App() {
 
           {/* View: SaaS Shorts */}
           {activeTab === 'saasshorts' && (
-            <SaaShortsTab geminiApiKey={apiKey} elevenLabsKey={elevenLabsKey} falKey={falKey} uploadPostKey={postKey} uploadUserId={uploadUserId} managed={isManaged} />
+            <SaaShortsTab geminiApiKey={apiKey} elevenLabsKey={elevenLabsKey} falKey={falKey} uploadPostKey={postKey} uploadUserId={uploadUserId} connectedPlatforms={selectedConnected} managed={isManaged} />
           )}
 
           {/* View: AI Agent */}

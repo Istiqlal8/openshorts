@@ -5,6 +5,7 @@ import { apiFetch } from '../lib/api';
 import StepIndicator from './ui/StepIndicator';
 import SegmentedControl from './ui/SegmentedControl';
 import StarBanner from './StarBanner';
+import { NETWORKS, platformsFor } from '../lib/networks';
 
 const STYLE_OPTIONS = [
   { id: 'ugc', label: 'UGC Natural', desc: 'Authentic, talking to camera' },
@@ -40,7 +41,7 @@ function saveCache(url, analysis, webResearch, scripts) {
   } catch { /* localStorage full */ }
 }
 
-export default function SaaShortsTab({ geminiApiKey, elevenLabsKey, falKey, uploadPostKey, uploadUserId, managed = false }) {
+export default function SaaShortsTab({ geminiApiKey, elevenLabsKey, falKey, uploadPostKey, uploadUserId, connectedPlatforms = null, managed = false }) {
   // Managed (hosted plan): Gemini (script) + Upload-Post run server-side via the
   // bearer token — no BYOK Gemini key needed. fal.ai + ElevenLabs stay BYOK.
   const geminiHeader = geminiApiKey ? { 'X-Gemini-Key': geminiApiKey } : {};
@@ -95,6 +96,8 @@ export default function SaaShortsTab({ geminiApiKey, elevenLabsKey, falKey, uplo
   const [publishing, setPublishing] = useState(false);
   const [publishResult, setPublishResult] = useState(null);
   const [publishPlatforms, setPublishPlatforms] = useState({ tiktok: true, instagram: true, youtube: true });
+  const offeredPlatforms = platformsFor(uploadUserId, connectedPlatforms);
+  const pickedPlatforms = offeredPlatforms.filter((p) => publishPlatforms[p] !== false);
   const [isScheduling, setIsScheduling] = useState(false);
   const [scheduleDate, setScheduleDate] = useState('');
 
@@ -1389,22 +1392,14 @@ export default function SaaShortsTab({ geminiApiKey, elevenLabsKey, falKey, uplo
                         <SegmentedControl
                           multi
                           size="sm"
-                          options={[
-                            { value: 'tiktok', label: 'TikTok' },
-                            { value: 'instagram', label: 'Instagram' },
-                            { value: 'youtube', label: 'YouTube' },
-                          ]}
-                          value={Object.keys(publishPlatforms).filter((k) => publishPlatforms[k])}
-                          onChange={(arr) => setPublishPlatforms({
-                            tiktok: arr.includes('tiktok'),
-                            instagram: arr.includes('instagram'),
-                            youtube: arr.includes('youtube'),
-                          })}
+                          options={offeredPlatforms.map((p) => ({ value: p, label: NETWORKS[p] }))}
+                          value={pickedPlatforms}
+                          onChange={(arr) => setPublishPlatforms(Object.fromEntries(offeredPlatforms.map((p) => [p, arr.includes(p)])))}
                         />
 
                         {/* Same notice as ResultCard: TikTok lands as a draft,
                             and finding nothing live reads as a failed post. */}
-                        {publishPlatforms.tiktok && (
+                        {pickedPlatforms.includes('tiktok') && (
                           <p className="mt-2 text-xs text-muted lowercase">
                             tiktok arrives as a <b className="text-ink2">draft</b> and you'll get a
                             notification in the app — finishing it there lets you add trending sounds
@@ -1436,7 +1431,7 @@ export default function SaaShortsTab({ geminiApiKey, elevenLabsKey, falKey, uplo
                         {/* Publish button */}
                         <button
                           onClick={async () => {
-                            const selected = Object.keys(publishPlatforms).filter(k => publishPlatforms[k]);
+                            const selected = pickedPlatforms;
                             if (selected.length === 0) { setPublishResult({ ok: false, msg: 'Select at least one platform' }); return; }
                             if (isScheduling && !scheduleDate) { setPublishResult({ ok: false, msg: 'Select a date' }); return; }
 

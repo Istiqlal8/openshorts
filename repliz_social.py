@@ -1,8 +1,9 @@
 """Social posting through Repliz (https://repliz.com), next to Zernio.
 
 One Repliz account serves the whole team: its keys are entered once in Settings
-(repliz_routes.py) and every connected TikTok / Instagram / YouTube account tagged
-``clipper`` in Repliz shows up as a profile named ``repliz:<account id>``. Blocking (httpx sync client):
+(repliz_routes.py) and every connected account tagged ``clipper`` in Repliz shows up
+as a profile named ``repliz:<account id>``, or ``repliz:<account id>.<board id>``
+for each board of a Pinterest account. Blocking (httpx sync client):
 call the public functions through ``asyncio.to_thread`` from a request handler.
 """
 import os
@@ -14,10 +15,18 @@ import httpx
 import member_keys
 import team_identity
 import video_host
-from zernio_social import PLATFORMS, TIKTOK_DRAFT, ZernioError
+from zernio_social import TIKTOK_DRAFT, ZernioError
 
 API = os.environ.get("REPLIZ_API_URL", "https://api.repliz.com/public").rstrip("/")
 PREFIX = "repliz:"
+# Every network Repliz posts a video to. Business Profile takes no video;
+# WhatsApp and Telegram connect by QR code, only inside Repliz.
+PLATFORMS = ("tiktok", "instagram", "youtube", "facebook", "threads", "twitter",
+             "linkedin", "pinterest", "shopee")
+# "tiktok_open" is TikTok's other sign-in; its accounts are plain "tiktok".
+_LINKABLE = [*PLATFORMS, "tiktok_open"]
+# Shorter captions than our generated ones: cut at a word, or the post fails.
+_CAPTION_MAX = {"twitter": 280, "threads": 500, "shopee": 150}
 # The Repliz workspace is shared with other bots: only accounts carrying this
 # tag in Repliz are listed here or can be posted to.
 TAG = os.environ.get("REPLIZ_TAG", "clipper").strip().lower()
@@ -91,16 +100,29 @@ def profiles(auth) -> list:
         rows += data.get("docs") or []
         pages = data.get("totalPages") or 1
         page += 1
-    return [{"username": PREFIX + a["_id"], "label": a.get("name") or a.get("username") or a["_id"],
-             "connected": [a["type"]], "via": "repliz"}
-            for a in rows if a.get("type") in PLATFORMS and a.get("isConnected") and _is_ours(a)]
+    ours = [a for a in rows if a.get("type") in PLATFORMS and a.get("isConnected") and _is_ours(a)]
+    return [p for a in ours for p in _profiles_of(auth, a)]
 
 
-def connect_url(auth, platform) -> str:
-    """One-time Repliz page where someone signs in to their ``platform`` account
-    without a Repliz login; the account arrives already tagged as ours."""
+def _profiles_of(auth, account) -> list:
+    name = account.get("name") or account.get("username") or account["_id"]
+    profile = {"username": PREFIX + account["_id"], "label": name,
+               "connected": [account["type"]], "via": "repliz"}
+    if account["type"] != "pinterest":
+        return [profile]
+    return [{**profile, "username": f"{profile['username']}.{b['id']}", "label": f"{name} · {b['name']}"}
+            for b in _boards(auth, account["_id"])]
+
+
+def _boards(auth, account_id) -> list:
+    return _call(auth, "GET", "/addon/pinterest/board", params={"accountId": account_id}).get("docs") or []
+
+
+def connect_url(auth) -> str:
+    """One-time Repliz page where someone picks a network and signs in to their
+    account, without a Repliz login; it arrives already tagged as ours."""
     link = _call(auth, "POST", "/account/link", json={
-        "platforms": [platform], "limit": 1, "days": 1, "tags": [TAG]})
+        "platforms": _LINKABLE, "limit": 20, "days": 1, "tags": [TAG]})
     return link["url"]
 
 
@@ -119,11 +141,34 @@ def _publish_at(scheduled, timezone) -> str:
     return when.astimezone(tz.utc).isoformat()
 
 
+def _caption(platform, text) -> str:
+    limit = _CAPTION_MAX.get(platform)
+    if not limit or len(text) <= limit:
+        return text
+    return text[:limit - 1].rsplit(None, 1)[0] + "…"
+
+
+def _options(auth, account, board_id) -> dict:
+    """What only some networks need, as Repliz's ``additionalInfo``."""
+    platform = account["type"]
+    info = {"isDraft": platform == "tiktok" and TIKTOK_DRAFT, "privacy": "public"}
+    if platform == "instagram":
+        info["isShareToFeed"] = True
+    if platform == "pinterest":
+        board = next((b for b in _boards(auth, account["_id"]) if b["id"] == board_id), None)
+        if not board:
+            raise ReplizError(400, "That Pinterest board is gone. Pick another one.")
+        info["channel"] = {"id": board["id"], "name": board["name"], "type": "board",
+                           "picture": board.get("picture") or ""}
+    return info
+
+
 def publish(auth, profile, platforms, video_path, caption, youtube_title,
             scheduled=None, timezone="UTC", thumbnail_path=None) -> dict:
     """Host the video and create the Repliz schedule (due now when not
     scheduled). Same contract as ``zernio_social.publish``."""
-    account = _call(auth, "GET", f"/account/{_id(profile)}")
+    account_ref, _, board_id = profile.partition(".")
+    account = _call(auth, "GET", f"/account/{_id(account_ref)}")
     if not _is_ours(account):
         raise ReplizError(403, f"'{account.get('name')}' is not tagged '{TAG}' in Repliz.")
     platform = account.get("type")
@@ -132,13 +177,13 @@ def publish(auth, profile, platforms, video_path, caption, youtube_title,
     if not video_host.enabled():
         raise ReplizError(503, "Posting through Repliz is not set up on this server yet.")
     publish_at = _publish_at(scheduled, timezone)
+    options = _options(auth, account, board_id)
     media = {"type": "video", "url": video_host.upload(video_path)}
     if thumbnail_path:
         media.update(thumbnail=video_host.upload(thumbnail_path), customThumbnail=True)
-    body = {"title": youtube_title if platform == "youtube" else "", "description": caption,
+    body = {"title": youtube_title, "description": _caption(platform, caption),
             "type": "video", "topic": "", "replies": [], "medias": [media],
-            "additionalInfo": {"isDraft": platform == "tiktok" and TIKTOK_DRAFT,
-                               "privacy": "public"},
+            "additionalInfo": options,
             "accountId": account["_id"], "scheduleAt": publish_at}
     made = _call(auth, "POST", "/schedule", json=body)
     return {"request_id": PREFIX + made["scheduleId"], "status": "pending"}

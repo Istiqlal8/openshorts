@@ -40,6 +40,12 @@ def repliz(monkeypatch, tmp_path):
             return httpx.Response(200, json=ACCOUNTS[0])
         if path == "/account/tt2":
             return httpx.Response(200, json=ACCOUNTS[1])
+        if path == "/account/pin1":
+            return httpx.Response(200, json={"_id": "pin1", "name": "Pins", "type": "pinterest", "tags": ["clipper"]})
+        if path == "/account/x1":
+            return httpx.Response(200, json={"_id": "x1", "name": "X", "type": "twitter", "tags": ["clipper"]})
+        if path == "/addon/pinterest/board":
+            return httpx.Response(200, json={"docs": [{"id": "77", "name": "Buku"}]})
         if path == "/schedule/s1":
             return httpx.Response(200, json={"status": "error", "errorMessage": "too long",
                                              "account": {"type": "tiktok"}})
@@ -98,6 +104,22 @@ def test_publish_refuses_an_account_of_another_bot(repliz):
     assert repliz == []
 
 
+def test_each_pinterest_board_is_a_profile(repliz):
+    account = {"_id": "pin1", "name": "Pins", "type": "pinterest"}
+    assert [(p["username"], p["label"]) for p in r._profiles_of(AUTH, account)] == [
+        ("repliz:pin1.77", "Pins · Buku")]
+
+
+def test_publish_sends_the_pinterest_board(repliz):
+    r.publish(AUTH, "repliz:pin1.77", ["pinterest"], "/x/v.mp4", "caption", "yt")
+    assert repliz[0]["additionalInfo"]["channel"]["id"] == "77"
+
+
+def test_publish_shortens_a_caption_the_network_would_refuse(repliz):
+    r.publish(AUTH, "repliz:x1", ["twitter"], "/x/v.mp4", "kata " * 100, "yt")
+    assert len(repliz[0]["description"]) <= 280
+
+
 def test_id_cannot_walk_the_api_path(repliz):
     with pytest.raises(r.ReplizError):
         r.status(AUTH, "repliz:../me")
@@ -134,13 +156,13 @@ def test_connect_needs_a_signed_in_member(client):
 
 def test_new_account_link_tags_the_account_as_ours(client, repliz):
     client.put("/api/repliz", json={"access_key": "ak", "secret_key": "sk"})
-    resp = client.post("/api/repliz/link", json={"platform": "tiktok"})
+    resp = client.post("/api/repliz/link")
     assert resp.json() == {"url": "https://repliz.com/connect/x"}
-    assert (repliz[0]["platforms"], repliz[0]["tags"]) == (["tiktok"], ["clipper"])
+    assert repliz[0]["tags"] == ["clipper"]
 
 
 def test_new_account_link_needs_repliz_connected(client):
-    assert client.post("/api/repliz/link", json={"platform": "tiktok"}).status_code == 400
+    assert client.post("/api/repliz/link").status_code == 400
 
 
 def test_disconnect_forgets_the_keys(client):

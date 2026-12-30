@@ -5,6 +5,7 @@ import { ALL_IN_ONE_DAY, buildSchedule, clockTime, localDateTime } from '../lib/
 import Modal from './ui/Modal';
 import SegmentedControl from './ui/SegmentedControl';
 import TikTokDraftNotice from './TikTokDraftNotice';
+import { NETWORKS, isRepliz, platformsFor } from '../lib/networks';
 
 const DAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
@@ -56,11 +57,11 @@ const GAP_OPTIONS = [
     { value: 180, label: '3 hours' },
 ];
 
-const PLATFORM_OPTIONS = [
-    { value: 'tiktok', label: 'TikTok', icon: <Video size={16} /> },
-    { value: 'instagram', label: 'Instagram', icon: <Instagram size={16} /> },
-    { value: 'youtube', label: 'YouTube', icon: <Youtube size={16} /> },
-];
+const PLATFORM_ICONS = {
+    tiktok: <Video size={16} />,
+    instagram: <Instagram size={16} />,
+    youtube: <Youtube size={16} />,
+};
 
 function getDayLabel(date) {
     const today = new Date();
@@ -126,9 +127,10 @@ export default function ScheduleWeekModal({ isOpen, onClose, clips, jobId, uploa
 
     // null: the profile's accounts are not known, so nothing is held back.
     const isConnected = (p) => !connectedPlatforms || connectedPlatforms.includes(p);
-    const selectedPlatforms = Object.keys(platforms).filter(k => platforms[k] && isConnected(k));
+    const offered = platformsFor(uploadUserId, connectedPlatforms);
+    const selectedPlatforms = offered.filter(k => platforms[k] !== false && isConnected(k));
 
-    const viaRepliz = String(uploadUserId || '').startsWith('repliz:');
+    const viaRepliz = isRepliz(uploadUserId);
 
     // Managed (cloud plan/trial) users post with the server-side key — no BYOK needed
     const canPost = isManaged || (uploadPostKey && uploadUserId);
@@ -369,13 +371,11 @@ export default function ScheduleWeekModal({ isOpen, onClose, clips, jobId, uploa
                 <label className="eyebrow block mb-2">platforms</label>
                 <SegmentedControl
                     multi
-                    options={PLATFORM_OPTIONS.map(opt => ({ ...opt, disabled: scheduling || !isConnected(opt.value) }))}
+                    options={offered.map(p => ({
+                        value: p, label: NETWORKS[p], icon: PLATFORM_ICONS[p], disabled: scheduling || !isConnected(p),
+                    }))}
                     value={selectedPlatforms}
-                    onChange={(arr) => setPlatforms({
-                        tiktok: arr.includes('tiktok'),
-                        instagram: arr.includes('instagram'),
-                        youtube: arr.includes('youtube')
-                    })}
+                    onChange={(arr) => setPlatforms(Object.fromEntries(offered.map(p => [p, arr.includes(p)])))}
                 />
             </div>
 

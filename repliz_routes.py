@@ -1,7 +1,6 @@
 """/api/repliz: connect the team's Repliz account (self-host team login)."""
 import asyncio
 import os
-from typing import Literal
 
 from fastapi import APIRouter, HTTPException, Request
 from pydantic import BaseModel, Field
@@ -16,10 +15,6 @@ router = APIRouter()
 class Keys(BaseModel):
     access_key: str = Field(min_length=1, max_length=member_keys.MAX_LEN)
     secret_key: str = Field(min_length=1, max_length=member_keys.MAX_LEN)
-
-
-class NewAccount(BaseModel):
-    platform: Literal["tiktok", "instagram", "youtube"]
 
 
 def _require_member(request):
@@ -57,13 +52,13 @@ async def connect_repliz(body: Keys, request: Request):
 
 
 @router.post("/api/repliz/link")
-async def link_account(body: NewAccount, request: Request):
+async def link_account(request: Request):
     """The page that adds a social account to the team's Repliz."""
     _require_member(request)
     auth = repliz_social.team_auth()
     if not auth:
         raise HTTPException(status_code=400, detail="Connect Repliz first.")
-    return {"url": await _ask(repliz_social.connect_url, auth, body.platform)}
+    return {"url": await _ask(repliz_social.connect_url, auth)}
 
 
 @router.delete("/api/repliz")

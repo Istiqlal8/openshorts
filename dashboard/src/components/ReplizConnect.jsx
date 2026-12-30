@@ -1,8 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { Share2, Check, Loader2, Plus } from 'lucide-react';
 import { apiJson } from '../lib/api';
-
-const NETWORKS = { tiktok: 'TikTok', instagram: 'Instagram', youtube: 'YouTube' };
+import { NETWORKS } from '../lib/networks';
 
 // The team's Repliz account. Connected once, its social accounts appear in
 // everyone's profile picker. Needs the team login (hidden without it).
@@ -60,14 +59,12 @@ export default function ReplizConnect({ onChange }) {
     });
   };
 
-  const addAccount = async (platform) => {
+  const addAccount = async () => {
     setError('');
     // Opened before the request, or the browser blocks it as a pop-up.
     const tab = window.open('', '_blank');
     try {
-      const { url } = await apiJson('/api/repliz/link', {
-        method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ platform }),
-      });
+      const { url } = await apiJson('/api/repliz/link', { method: 'POST' });
       if (tab) {
         tab.opener = null;
         tab.location.href = url;
@@ -123,18 +120,16 @@ function Accounts({ accounts, busy, onAdd, onDisconnect }) {
       <ul className="border-y border-rule divide-y divide-rule mb-4">
         {accounts.map((a) => (
           <li key={a.username} className="flex items-center justify-between py-2.5 text-sm text-ink">
-            <span className="truncate">{a.label}</span>
+            <span className="truncate min-w-0">{a.label}</span>
             <span className="readout">{a.connected.map((p) => NETWORKS[p]).join(', ')}</span>
           </li>
         ))}
         {accounts.length === 0 && <li className="py-2.5 text-sm text-muted">No accounts yet.</li>}
       </ul>
       <div className="flex flex-wrap gap-2">
-        {Object.entries(NETWORKS).map(([platform, name]) => (
-          <button key={platform} onClick={() => onAdd(platform)} disabled={busy} className="btn-quiet py-2 px-4 text-sm">
-            <Plus size={14} /> {name}
-          </button>
-        ))}
+        <button onClick={onAdd} disabled={busy} className="btn-primary py-2 px-4 text-sm">
+          <Plus size={14} /> Add account
+        </button>
         <button onClick={onDisconnect} disabled={busy} className="btn-ghost py-2 px-4 text-sm sm:ml-auto">Disconnect</button>
       </div>
     </>
