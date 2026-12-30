@@ -31,6 +31,8 @@ def repliz(monkeypatch, tmp_path):
         path = request.url.path.removeprefix("/public")
         if request.method == "POST":
             sent.append(json.loads(request.content))
+            if path == "/account/link":
+                return httpx.Response(200, json={"url": "https://repliz.com/connect/x"})
             return httpx.Response(200, json={"scheduleId": "s1"})
         if path == "/account":
             return httpx.Response(200, json={"docs": ACCOUNTS, "totalPages": 1})
@@ -128,6 +130,17 @@ def test_connect_does_not_store_wrong_keys(client):
 def test_connect_needs_a_signed_in_member(client):
     resp = client.put("/api/repliz", json={"access_key": "ak", "secret_key": "sk"}, headers={"x-test": ""})
     assert resp.status_code == 401
+
+
+def test_new_account_link_tags_the_account_as_ours(client, repliz):
+    client.put("/api/repliz", json={"access_key": "ak", "secret_key": "sk"})
+    resp = client.post("/api/repliz/link", json={"platform": "tiktok"})
+    assert resp.json() == {"url": "https://repliz.com/connect/x"}
+    assert (repliz[0]["platforms"], repliz[0]["tags"]) == (["tiktok"], ["clipper"])
+
+
+def test_new_account_link_needs_repliz_connected(client):
+    assert client.post("/api/repliz/link", json={"platform": "tiktok"}).status_code == 400
 
 
 def test_disconnect_forgets_the_keys(client):

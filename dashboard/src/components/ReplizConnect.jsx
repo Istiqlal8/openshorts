@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { Share2, Check, Loader2 } from 'lucide-react';
+import { Share2, Check, Loader2, Plus } from 'lucide-react';
 import { apiJson } from '../lib/api';
 
 const NETWORKS = { tiktok: 'TikTok', instagram: 'Instagram', youtube: 'YouTube' };
@@ -12,6 +12,19 @@ export default function ReplizConnect({ onChange }) {
   const [secretKey, setSecretKey] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+
+  const connected = state?.connected;
+  // Back from the sign-in tab: show the account that was just added.
+  useEffect(() => {
+    if (!connected) return undefined;
+    const refresh = () => apiJson('/api/repliz').then((s) => {
+      setState(s);
+      onChange?.();
+    }).catch(() => { /* the list stays as it was */ });
+    window.addEventListener('focus', refresh);
+    return () => window.removeEventListener('focus', refresh);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [connected]);
 
   useEffect(() => {
     apiJson('/api/repliz').then(setState).catch((e) => {
@@ -47,6 +60,24 @@ export default function ReplizConnect({ onChange }) {
     });
   };
 
+  const addAccount = async (platform) => {
+    setError('');
+    // Opened before the request, or the browser blocks it as a pop-up.
+    const tab = window.open('', '_blank');
+    try {
+      const { url } = await apiJson('/api/repliz/link', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ platform }),
+      });
+      if (tab) {
+        tab.opener = null;
+        tab.location.href = url;
+      } else window.location.href = url;
+    } catch (e) {
+      tab?.close();
+      setError(e.detail || 'Could not reach the server. Try again.');
+    }
+  };
+
   const disconnect = () => {
     if (window.confirm('Disconnect Repliz for the whole team?')) send({ method: 'DELETE' });
   };
@@ -61,7 +92,7 @@ export default function ReplizConnect({ onChange }) {
         {state.connected && <span className="badge-ok"><Check size={12} /> connected</span>}
       </div>
       {state.connected
-        ? <Accounts accounts={state.accounts} busy={busy} onDisconnect={disconnect} />
+        ? <Accounts accounts={state.accounts} busy={busy} onAdd={addAccount} onDisconnect={disconnect} />
         : (
           <form onSubmit={connect} className="space-y-3">
             <KeyField id="repliz-access" label="Access Key" value={accessKey} onChange={setAccessKey} />
@@ -86,7 +117,7 @@ function KeyField({ id, label, value, onChange }) {
   );
 }
 
-function Accounts({ accounts, busy, onDisconnect }) {
+function Accounts({ accounts, busy, onAdd, onDisconnect }) {
   return (
     <>
       <ul className="border-y border-rule divide-y divide-rule mb-4">
@@ -96,9 +127,16 @@ function Accounts({ accounts, busy, onDisconnect }) {
             <span className="readout">{a.connected.map((p) => NETWORKS[p]).join(', ')}</span>
           </li>
         ))}
-        {accounts.length === 0 && <li className="py-2.5 text-sm text-muted">No accounts. Tag them "clipper" in Repliz.</li>}
+        {accounts.length === 0 && <li className="py-2.5 text-sm text-muted">No accounts yet.</li>}
       </ul>
-      <button onClick={onDisconnect} disabled={busy} className="btn-ghost py-2 px-4 text-sm">Disconnect</button>
+      <div className="flex flex-wrap gap-2">
+        {Object.entries(NETWORKS).map(([platform, name]) => (
+          <button key={platform} onClick={() => onAdd(platform)} disabled={busy} className="btn-quiet py-2 px-4 text-sm">
+            <Plus size={14} /> {name}
+          </button>
+        ))}
+        <button onClick={onDisconnect} disabled={busy} className="btn-ghost py-2 px-4 text-sm sm:ml-auto">Disconnect</button>
+      </div>
     </>
   );
 }

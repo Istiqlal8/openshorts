@@ -96,6 +96,14 @@ def profiles(auth) -> list:
             for a in rows if a.get("type") in PLATFORMS and a.get("isConnected") and _is_ours(a)]
 
 
+def connect_url(auth, platform) -> str:
+    """One-time Repliz page where someone signs in to their ``platform`` account
+    without a Repliz login; the account arrives already tagged as ours."""
+    link = _call(auth, "POST", "/account/link", json={
+        "platforms": [platform], "limit": 1, "days": 1, "tags": [TAG]})
+    return link["url"]
+
+
 def _publish_at(scheduled, timezone) -> str:
     """UTC time for Repliz; a time without an offset is read in ``timezone``."""
     now = datetime.now(tz.utc)
