@@ -35,6 +35,7 @@ import product_videos
 import member_keys
 import gemini_tts
 import tts_voice
+import clip_products
 import product_voiceover
 import recut
 import layout_ranges
@@ -3267,6 +3268,8 @@ async def run_job(job_id, job_data):
                         jobs[job_id]['logs'].append(
                             f"⚠️ {missing} of {len(clips)} clips failed to render.")
                     jobs[job_id]['result'] = {'clips': rendered, 'cost_analysis': cost_analysis}
+                    if not BILLING_ENABLED:
+                        await _combine_job_products(job_id, env)
             else:
                  jobs[job_id]['status'] = 'failed'
                  jobs[job_id]['logs'].append("No metadata file generated.")
@@ -4129,7 +4132,7 @@ async def get_status(job_id: str, request: Request):
         "logs": _logs_view[0],
         # When each line arrived (epoch seconds, parallel to "logs"), or None.
         "log_times": _logs_view[1],
-        "result": _with_download_urls(job.get('result')),
+        "result": clip_products.with_urls(_with_download_urls(job.get('result')), OUTPUT_DIR, job_id),
         # Position in line and a rough wait while the job is still queued.
         "queue": queue_snapshot(job_id),
         # Set when only the first part of the source was clipped (quota wall
@@ -4287,6 +4290,11 @@ async def download_all_clips(job_id: str, request: Request):
                     else _canonical_clip_file(output_dir, base_name, i))
         path = os.path.join(output_dir, filename)
         if filename and os.path.exists(path):
+            current = mem_clips[i] if i < len(mem_clips) else clip
+            if current.get('product') and not BILLING_ENABLED:
+                path = await asyncio.to_thread(
+                    _clip_product_file, job_id, i, {**current, 'video_url': filename},
+                    await _product_voice(request))
             files.append((i, path))
 
     if not files:
@@ -6411,19 +6419,32 @@ def _clip_product_file(job_id, clip_index, clip, voice=None):
         raise HTTPException(status_code=500, detail=str(e))
 
 
-def _store_clip_product(job_id, clip_index, choice):
-    """Persist the clip's product choice in its metadata (restores keep it)."""
-    for meta_path in glob.glob(os.path.join(OUTPUT_DIR, job_id, "*_metadata.json")):
-        with open(meta_path) as f:
-            data = json.load(f)
-        shorts = data.get('shorts') or []
-        if clip_index < len(shorts):
-            if choice:
-                shorts[clip_index]['product'] = choice
-            else:
-                shorts[clip_index].pop('product', None)
-            with open(meta_path, 'w') as f:
-                json.dump(data, f, indent=4)
+async def _combine_job_products(job_id, env):
+    """Render every clip that was generated with a product, so the finished job
+    already shows, downloads and posts the combined files. The job stays
+    'processing' meanwhile. A clip that fails is not fatal: posting or
+    downloading it renders it again and reports the error there."""
+    job = jobs[job_id]
+    clips = job['result']['clips']
+    chosen = [i for i, clip in enumerate(clips) if clip.get('product')]
+    if not chosen:
+        return
+    job['status'] = 'processing'
+    owner = team_jobs.owner(os.path.join(OUTPUT_DIR, job_id))
+    voice = {"api_key": env.get("GEMINI_API_KEY"), "voice": tts_voice.for_member(owner)}
+    for n, i in enumerate(chosen, 1):
+        job['logs'].append(f"📦 Adding the product to clip {n} of {len(chosen)}")
+        render = asyncio.ensure_future(
+            asyncio.to_thread(_clip_product_file, job_id, i, clips[i], voice))
+        while not render.done():
+            _touch_manifest(job_id)
+            await asyncio.wait({render}, timeout=HEARTBEAT_EVERY)
+        try:
+            render.result()
+        except Exception as e:
+            detail = getattr(e, 'detail', None) or str(e)
+            job['logs'].append(_scrub_secrets(f"⚠️ Product on clip {i + 1} failed: {detail}"))
+    job['status'] = 'completed'
 
 
 @app.post("/api/clip/product")
@@ -6448,7 +6469,7 @@ async def set_clip_product(req: ClipProductRequest, request: Request):
         clip['product'] = choice
     else:
         clip.pop('product', None)
-    await asyncio.to_thread(_store_clip_product, req.job_id, req.clip_index, choice)
+    await asyncio.to_thread(clip_products.store_choice, os.path.join(OUTPUT_DIR, req.job_id), req.clip_index, choice)
     return {"product": choice, "video_url": f"/videos/{req.job_id}/{os.path.basename(path)}"}
 
 

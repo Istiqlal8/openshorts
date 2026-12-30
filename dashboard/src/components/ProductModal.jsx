@@ -1,25 +1,16 @@
 import React, { useEffect, useState } from 'react';
-import { Loader2, Download } from 'lucide-react';
+import { Loader2, Download, Share2 } from 'lucide-react';
 import { getApiUrl } from '../config';
-import { apiJson } from '../lib/api';
 import Modal from './ui/Modal';
 import SegmentedControl from './ui/SegmentedControl';
 import ProductPicker from './ProductPicker';
-import { DEFAULT_LAYOUT, PRODUCT_LAYOUTS as LAYOUTS } from '../lib/productLibrary';
+import { DEFAULT_LAYOUT, PRODUCT_LAYOUTS as LAYOUTS, setClipProduct } from '../lib/productLibrary';
 
 // Attach a product video from the team library to one clip. The clip file is
 // untouched: posting and Schedule Week publish the combined file the server
 // renders from the clip's current version.
 
-function setClipProduct(jobId, clipIndex, productId, layout) {
-  return apiJson('/api/clip/product', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ job_id: jobId, clip_index: clipIndex, product_id: productId, layout }),
-  });
-}
-
-export default function ProductModal({ isOpen, onClose, jobId, clipIndex, current, onChange }) {
+export default function ProductModal({ isOpen, onClose, jobId, clipIndex, current, onChange, onPost }) {
   const [productId, setProductId] = useState(current?.id || null);
   const [layout, setLayout] = useState(current?.layout || DEFAULT_LAYOUT);
   const [busy, setBusy] = useState(false);
@@ -38,8 +29,8 @@ export default function ProductModal({ isOpen, onClose, jobId, clipIndex, curren
     setBusy(true);
     setError(null);
     try {
-      const res = await setClipProduct(jobId, clipIndex, id, layout);
-      onChange(res.product);
+      const res = await setClipProduct(jobId, clipIndex, id && { id, layout });
+      onChange(res.product, res.video_url);
       setPreview(res.product ? getApiUrl(res.video_url) : null);
     } catch (e) {
       setError(e?.detail || e?.message || 'Something went wrong.');
@@ -71,9 +62,15 @@ export default function ProductModal({ isOpen, onClose, jobId, clipIndex, curren
         {preview && (
           <div className="space-y-2">
             <video src={preview} controls playsInline className="w-full max-h-[50vh] rounded-input bg-black" />
-            <a href={preview} download className="btn-quiet w-full py-2 text-sm flex items-center justify-center gap-2">
-              <Download size={14} /> download
-            </a>
+            <p className="text-xs text-ok lowercase">saved to the clip</p>
+            <div className="flex gap-2">
+              <a href={preview} download className="btn-quiet flex-1 py-2 text-sm flex items-center justify-center gap-2">
+                <Download size={14} /> download
+              </a>
+              <button onClick={onPost} className="btn-primary flex-1 py-2 text-sm flex items-center justify-center gap-2">
+                <Share2 size={14} /> post
+              </button>
+            </div>
           </div>
         )}
       </div>

@@ -7,6 +7,7 @@ import SubtitleModal from './SubtitleModal';
 import HookModal from './HookModal';
 import TranslateModal from './TranslateModal';
 import ProductModal from './ProductModal';
+import { PRODUCT_LAYOUTS, setClipProduct } from '../lib/productLibrary';
 import Modal from './ui/Modal';
 import SegmentedControl from './ui/SegmentedControl';
 import WatermarkModal, { watermarkNoticeDismissed } from './WatermarkModal';
@@ -126,10 +127,25 @@ export default function ResultCard({ clip, index, jobId, durable, uploadPostKey,
     // button. Stream it instead and report progress.
     const [downloadPct, setDownloadPct] = useState(null);
 
+    // Product video from the team library (self-host). The combined file belongs
+    // to one version of the clip: any later edit makes it stale until re-rendered.
+    const [product, setProduct] = useState(clip.product || null);
+    const [combined, setCombined] = useState(clip.product_url
+        ? { url: getApiUrl(clip.product_url), of: (clip.video_url || '').split('/').pop() } : null);
+
+    // What a post would publish: the clip with its product when it has one.
+    const publishedUrl = async () => {
+        if (!product || String(currentVideoUrl || '').startsWith('blob:')) return currentVideoUrl;
+        if (combined?.of === serverVideoFile) return combined.url;
+        const url = getApiUrl((await setClipProduct(jobId, index, product)).video_url);
+        setCombined({ url, of: serverVideoFile });
+        return url;
+    };
+
     const downloadClip = async () => {
         try {
             setDownloadPct(0);
-            const response = await fetch(currentVideoUrl);
+            const response = await fetch(await publishedUrl());
             if (!response.ok) throw new Error('Download failed');
             const total = Number(response.headers.get('content-length')) || 0;
             let blob;
@@ -161,7 +177,9 @@ export default function ResultCard({ clip, index, jobId, durable, uploadPostKey,
             document.body.removeChild(a);
         } catch (err) {
             console.error('Download error:', err);
-            window.open(currentVideoUrl, '_blank');
+            // Never hand over the bare clip in place of the one with its product.
+            if (product) setEditError(err?.detail || err.message);
+            else window.open(currentVideoUrl, '_blank');
         } finally {
             setDownloadPct(null);
         }
@@ -243,8 +261,6 @@ export default function ResultCard({ clip, index, jobId, durable, uploadPostKey,
     const [isTranslating, setIsTranslating] = useState(false);
     const [showHookModal, setShowHookModal] = useState(false);
     const [showTranslateModal, setShowTranslateModal] = useState(false);
-    // Product video from the team library (self-host): posts publish clip + product.
-    const [product, setProduct] = useState(clip.product || null);
     const [showProductModal, setShowProductModal] = useState(false);
     const [editError, setEditError] = useState(null);
 
@@ -788,9 +804,11 @@ export default function ResultCard({ clip, index, jobId, durable, uploadPostKey,
 
     // Browser-rendered previews (Remotion) live in a blob: URL that exists only
     // in this tab, so they always win over the durable copy.
-    const playbackUrl = (durableSrc && !durableFailed && !String(currentVideoUrl || '').startsWith('blob:'))
+    const combinedUrl = product && combined?.of === serverVideoFile
+        && !String(currentVideoUrl || '').startsWith('blob:') ? combined.url : null;
+    const playbackUrl = combinedUrl || ((durableSrc && !durableFailed && !String(currentVideoUrl || '').startsWith('blob:'))
         ? durableSrc
-        : currentVideoUrl;
+        : currentVideoUrl);
 
     const durationReadout = formatDuration(clip);
 
@@ -812,6 +830,11 @@ export default function ResultCard({ clip, index, jobId, durable, uploadPostKey,
                         if (e.target.videoWidth) setResolution(`${e.target.videoWidth}×${e.target.videoHeight}`);
                     }}
                     onError={() => {
+                        // The combined file is gone (retention) → show the clip itself.
+                        if (combinedUrl) {
+                            setCombined(null);
+                            return;
+                        }
                         // The durable copy is unreachable (signature expired after an
                         // hour on an idle tab, object purged) → serve from the API for
                         // the rest of this card's life.
@@ -1143,7 +1166,7 @@ export default function ResultCard({ clip, index, jobId, durable, uploadPostKey,
 
                 {product && (
                     <div className="mb-4 text-xs lowercase text-muted flex items-center gap-2">
-                        <Package size={14} className="text-brass shrink-0" /> posts with the product video {{ stack: 'below', top: 'above' }[product.layout] || 'at the end'}
+                        <Package size={14} className="text-brass shrink-0" /> posts with the product video {PRODUCT_LAYOUTS.find((l) => l.value === product.layout)?.label}
                     </div>
                 )}
 
@@ -1272,7 +1295,11 @@ export default function ResultCard({ clip, index, jobId, durable, uploadPostKey,
                 jobId={jobId}
                 clipIndex={index}
                 current={product}
-                onChange={setProduct}
+                onChange={(choice, url) => {
+                    setProduct(choice);
+                    setCombined(choice ? { url: getApiUrl(url), of: serverVideoFile } : null);
+                }}
+                onPost={() => { setShowProductModal(false); setShowModal(true); }}
             />
 
             {showWatermarkModal && (

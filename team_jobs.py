@@ -28,6 +28,11 @@ def _read(path):
         return None
 
 
+def owner(job_dir):
+    """The email of the member who submitted this job, or None."""
+    return (_read(os.path.join(job_dir, STAMP)) or {}).get("email")
+
+
 def list_for(output_dir, email):
     """This member's jobs, newest first: [{job_id, source, created_at}]."""
     try:
