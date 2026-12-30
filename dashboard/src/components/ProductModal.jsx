@@ -7,7 +7,7 @@ import ProductPicker from './ProductPicker';
 import { DEFAULT_LAYOUT, PRODUCT_LAYOUTS as LAYOUTS, setClipProduct } from '../lib/productLibrary';
 
 // Attach a product video from the team library to one clip. The clip file is
-// untouched: posting and Schedule Week publish the combined file the server
+// untouched: posting and Schedule Clips publish the combined file the server
 // renders from the clip's current version.
 
 export default function ProductModal({ isOpen, onClose, jobId, clipIndex, current, onChange, onPost }) {

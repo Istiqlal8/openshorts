@@ -6450,7 +6450,7 @@ async def _combine_job_products(job_id, env):
 @app.post("/api/clip/product")
 async def set_clip_product(req: ClipProductRequest, request: Request):
     """Attach a library product video to a clip (or take it off). Posting and
-    Schedule Week then publish the combined file; the clip itself is untouched."""
+    Schedule Clips then publish the combined file; the clip itself is untouched."""
     if BILLING_ENABLED:
         raise HTTPException(status_code=404, detail="Not found")
     await _ensure_job_files(req.job_id, request)

@@ -1,6 +1,7 @@
 import React, { useState, useMemo } from 'react';
 import { Loader2, Calendar, CheckCircle, AlertCircle, Video, Instagram, Youtube, ChevronLeft, ChevronRight, Circle, ExternalLink } from 'lucide-react';
 import { apiFetch } from '../lib/api';
+import { ALL_IN_ONE_DAY, buildSchedule, clockTime, localDateTime } from '../lib/clipSchedule';
 import Modal from './ui/Modal';
 import SegmentedControl from './ui/SegmentedControl';
 import TikTokDraftNotice from './TikTokDraftNotice';
@@ -38,6 +39,21 @@ const TIMEZONES = [
     { value: 'Asia/Tokyo', label: '(GMT+09:00) Tokyo' },
     { value: 'Australia/Sydney', label: '(GMT+10:00) Sydney' },
     { value: 'Pacific/Auckland', label: '(GMT+12:00) Auckland' },
+];
+
+const PER_DAY_OPTIONS = [
+    { value: ALL_IN_ONE_DAY, label: 'All' },
+    ...[1, 2, 3, 5, 10].map(n => ({ value: n, label: String(n) })),
+];
+
+const GAP_OPTIONS = [
+    { value: 0, label: 'None' },
+    { value: 5, label: '5 min' },
+    { value: 15, label: '15 min' },
+    { value: 30, label: '30 min' },
+    { value: 60, label: '1 hour' },
+    { value: 120, label: '2 hours' },
+    { value: 180, label: '3 hours' },
 ];
 
 const PLATFORM_OPTIONS = [
@@ -83,15 +99,13 @@ export default function ScheduleWeekModal({ isOpen, onClose, clips, jobId, uploa
     });
     const [startOffset, setStartOffset] = useState(1);
 
-    const schedule = useMemo(() => {
-        if (!clips) return [];
-        return clips.map((clip, i) => {
-            const date = new Date();
-            date.setDate(date.getDate() + startOffset + i);
-            date.setHours(0, 0, 0, 0);
-            return { clip, index: i, date };
-        });
-    }, [clips, startOffset]);
+    const [perDay, setPerDay] = useState(ALL_IN_ONE_DAY);
+    const [gapMinutes, setGapMinutes] = useState(60);
+
+    const schedule = useMemo(
+        () => buildSchedule(clips, { startOffset, time, perDay, gapMinutes }),
+        [clips, startOffset, time, perDay, gapMinutes]
+    );
 
     const [scheduling, setScheduling] = useState(false);
     const [progress, setProgress] = useState({ current: 0, total: 0, results: [] });
@@ -128,11 +142,6 @@ export default function ScheduleWeekModal({ isOpen, onClose, clips, jobId, uploa
         for (let i = 0; i < schedule.length; i++) {
             const { clip, index, date } = schedule[i];
 
-            // Build local datetime string: "2026-04-06T12:00:00"
-            // Upload-Post accepts this + timezone IANA parameter
-            const pad = (n) => String(n).padStart(2, '0');
-            const scheduledDate = `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}T${time}:00`;
-
             const payload = {
                 job_id: jobId,
                 clip_index: index,
@@ -141,7 +150,7 @@ export default function ScheduleWeekModal({ isOpen, onClose, clips, jobId, uploa
                 platforms: selectedPlatforms,
                 title: clip.video_title_for_youtube_short || 'Viral Short',
                 description: clip.video_description_for_instagram || clip.video_description_for_tiktok || '',
-                scheduled_date: scheduledDate,
+                scheduled_date: localDateTime(date),
                 timezone
             };
 
@@ -186,7 +195,7 @@ export default function ScheduleWeekModal({ isOpen, onClose, clips, jobId, uploa
             {!done ? (
                 <button
                     onClick={handleScheduleAll}
-                    disabled={scheduling || !canPost || selectedPlatforms.length === 0}
+                    disabled={scheduling || !time || !canPost || selectedPlatforms.length === 0}
                     className="btn-primary flex-1"
                 >
                     {scheduling ? (
@@ -219,12 +228,12 @@ export default function ScheduleWeekModal({ isOpen, onClose, clips, jobId, uploa
         <Modal
             isOpen={isOpen}
             onClose={scheduling ? undefined : onClose}
-            eyebrow="PUBLISH · WEEK"
-            title="schedule week"
+            eyebrow="PUBLISH"
+            title="schedule clips"
             size="md"
             footer={footer}
         >
-            <p className="readout mb-4">{clips?.length || 0} CLIPS · 1/DAY</p>
+            <p className="readout mb-4">{clips?.length || 0} CLIPS</p>
 
             {!canPost && (
                 <div className="mb-4 p-3 bg-warn/10 text-warn text-xs rounded-input flex items-start gap-2">
@@ -256,6 +265,34 @@ export default function ScheduleWeekModal({ isOpen, onClose, clips, jobId, uploa
                         {TIMEZONES.map(tz => (
                             <option key={tz.value} value={tz.value}>{tz.label}</option>
                         ))}
+                    </select>
+                </div>
+            </div>
+
+            {/* Clips per day + gap */}
+            <div className="mb-5 grid grid-cols-2 gap-3">
+                <div>
+                    <label htmlFor="schedule-per-day" className="eyebrow block mb-2">clips per day</label>
+                    <select
+                        id="schedule-per-day"
+                        value={perDay}
+                        onChange={(e) => setPerDay(Number(e.target.value))}
+                        disabled={scheduling}
+                        className="input-field appearance-none cursor-pointer"
+                    >
+                        {PER_DAY_OPTIONS.map(o => <option key={o.value} value={o.value}>{o.label}</option>)}
+                    </select>
+                </div>
+                <div>
+                    <label htmlFor="schedule-gap" className="eyebrow block mb-2">gap</label>
+                    <select
+                        id="schedule-gap"
+                        value={gapMinutes}
+                        onChange={(e) => setGapMinutes(Number(e.target.value))}
+                        disabled={scheduling || perDay === 1}
+                        className="input-field appearance-none cursor-pointer"
+                    >
+                        {GAP_OPTIONS.map(o => <option key={o.value} value={o.value}>{o.label}</option>)}
                     </select>
                 </div>
             </div>
@@ -301,7 +338,7 @@ export default function ScheduleWeekModal({ isOpen, onClose, clips, jobId, uploa
                                 {clip.video_title_for_youtube_short || 'Viral Short'}
                             </div>
                             <div className="readout mt-0.5 truncate">
-                                {time} · {TIMEZONES.find(t => t.value === timezone)?.label || timezone}
+                                {clockTime(date)} · {TIMEZONES.find(t => t.value === timezone)?.label || timezone}
                             </div>
                         </div>
 
