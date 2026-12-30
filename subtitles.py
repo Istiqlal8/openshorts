@@ -239,27 +239,25 @@ def _margin_v(alignment):
     return TOP_MARGIN_V if str(alignment).lower() == "top" else SAFE_MARGIN_V
 
 
-# The caption look applied automatically to every generated clip. Chosen by
-# rendering four candidates on a real clip and comparing them (25-jul-2026):
-# white Anton uppercase with a yellow active word, heavy black outline, gentle
-# pop. Yellow because it is the one colour that almost never occurs in footage,
-# so the active word reads instantly on any background; the base text stays
-# fully opaque (dimming it tested worse over bright scenes). This is a starting
-# point, not a cage — the subtitle modal still overrides every field.
+# The caption look applied automatically to every generated clip: small white
+# phrases whose words fade in as they are spoken, the look the team edits by
+# hand in CapCut (30-dec-2026; the big yellow Anton one is the "bold" preset).
+# A starting point, not a cage: the subtitle modal overrides every field.
 AUTO_CAPTION_STYLE = {
     "style": "karaoke",
     "alignment": "bottom",
-    "font_name": "Anton",
-    "font_size": 44,
+    "font_name": "Montserrat ExtraBold",
+    "font_size": 12,
     "font_color": "#FFFFFF",
-    "highlight_color": "#FFE500",
+    "highlight_color": "#FFFFFF",
     "border_color": "#000000",
-    "border_width": 4,
-    "effect": "pop",
+    "border_width": 2,
+    "effect": "smooth",
     "base_opacity": 1.0,
-    "uppercase": True,
-    "max_chars": 12,
-    "max_duration": 1.4,
+    "uppercase": False,
+    "reveal": True,
+    "max_chars": 26,
+    "max_duration": 2.6,
 }
 
 
@@ -271,9 +269,15 @@ _PRESET_BASE = {"style": "karaoke", "font_color": "#FFFFFF", "bg_opacity": 0.0,
                 "base_opacity": 1.0, "reveal": False, "shadow": 0,
                 "max_duration": 1.4}
 CAPTION_PRESETS = {
-    "default": {**_PRESET_BASE, "font_name": "Anton", "font_size": 44,
-                "highlight_color": "#FFE500", "border_width": 4, "effect": "pop",
-                "uppercase": True, "max_chars": 12},
+    # Small white phrases whose words fade in as they are spoken (CapCut).
+    "default": {**_PRESET_BASE, "font_name": "Montserrat ExtraBold", "font_size": 12,
+                "highlight_color": "#FFFFFF", "border_width": 2, "effect": "smooth",
+                "uppercase": False, "reveal": True, "max_chars": 26,
+                "max_duration": 2.6},
+    # Big Anton caps, yellow active word.
+    "bold": {**_PRESET_BASE, "font_name": "Anton", "font_size": 44,
+             "highlight_color": "#FFE500", "border_width": 4, "effect": "pop",
+             "uppercase": True, "max_chars": 12},
     # Words appear as they are spoken, yellow active word, shadow.
     "hormozi": {**_PRESET_BASE, "font_name": "Montserrat ExtraBold", "font_size": 44,
                 "highlight_color": "#FFE500", "border_width": 4, "shadow": 2,
@@ -294,11 +298,6 @@ CAPTION_PRESETS = {
               "highlight_color": "#FFFFFF", "border_width": 0, "shadow": 2,
               "effect": "none", "uppercase": False, "base_opacity": 0.7,
               "max_chars": 9},
-    # Small white phrases whose words fade in as they are spoken (CapCut).
-    "smooth": {**_PRESET_BASE, "font_name": "Montserrat ExtraBold", "font_size": 12,
-               "highlight_color": "#FFFFFF", "border_width": 2, "effect": "smooth",
-               "uppercase": False, "reveal": True, "max_chars": 26,
-               "max_duration": 2.6},
 }
 
 # Smallest caption size the API takes, in the same units as font_size.

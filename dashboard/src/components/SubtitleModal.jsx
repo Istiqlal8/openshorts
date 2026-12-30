@@ -50,7 +50,7 @@ const ANIMATION_OPTIONS = [
 const ANIMATION_TO_EFFECT = { smooth: 'smooth', pop: 'pop', 'word-highlight': 'glow', karaoke: 'highlight', none: 'none' };
 const EFFECT_TO_ANIMATION = { smooth: 'smooth', pop: 'pop', glow: 'word-highlight', highlight: 'karaoke', box: 'karaoke', none: 'none' };
 
-// Font size in the units /api/subtitle takes; every clip ships with 44
+// Font size in the units /api/subtitle takes; every clip ships with 12
 // (subtitles.AUTO_CAPTION_STYLE), 8 is subtitles.MIN_FONT_SIZE.
 const SIZE_MIN = 8;
 const SIZE_MAX = 80;
@@ -76,9 +76,9 @@ const POSITION_OPTIONS = [
 // dimmed base text + strong active word, optional glow/pop/box effect.
 const CAPTION_PRESETS = [
     // What every clip ships with (subtitles.AUTO_CAPTION_STYLE).
-    { id: 'default', label: 'Default',  style: 'karaoke', effect: 'pop',       highlightColor: '#FFE500', baseOpacity: 1.0, uppercase: true,  fontName: 'Anton', borderWidth: 4, fontSize: 44 },
     // Small white phrases whose words fade in as they are spoken (CapCut).
-    { id: 'smooth',  label: 'Smooth',   style: 'karaoke', effect: 'smooth',    highlightColor: '#FFFFFF', baseOpacity: 1.0, uppercase: false, fontName: 'Montserrat ExtraBold', borderWidth: 2, reveal: true, fontSize: 12 },
+    { id: 'default', label: 'Smooth',   style: 'karaoke', effect: 'smooth',    highlightColor: '#FFFFFF', baseOpacity: 1.0, uppercase: false, fontName: 'Montserrat ExtraBold', borderWidth: 2, reveal: true, fontSize: 12 },
+    { id: 'bold',    label: 'Bold',     style: 'karaoke', effect: 'pop',       highlightColor: '#FFE500', baseOpacity: 1.0, uppercase: true,  fontName: 'Anton', borderWidth: 4, fontSize: 44 },
     // Trending short-form looks (2026): word-by-word build-up, a box behind
     // the active word, one big word at a time, and the clean shadow-only look.
     { id: 'hormozi', label: 'Hormozi',  style: 'karaoke', effect: 'pop',       highlightColor: '#FFE500', baseOpacity: 1.0, uppercase: true,  fontName: 'Montserrat ExtraBold', borderWidth: 4, shadow: 2, reveal: true, fontSize: 44 },
@@ -116,23 +116,23 @@ export default function SubtitleModal({ isOpen, onClose, onGenerate, onApplyAll,
     // Opens on the look the clip already has (the Default preset), so
     // "apply" without touching anything changes nothing.
     const [position, setPosition] = useState('bottom');
-    const [fontSize, setFontSize] = useState(44);
-    const [fontName, setFontName] = useState('Anton');
+    const [fontSize, setFontSize] = useState(12);
+    const [fontName, setFontName] = useState('Montserrat ExtraBold');
     const [fontColor, setFontColor] = useState('#FFFFFF');
-    const [highlightColor, setHighlightColor] = useState('#FFE500');
+    const [highlightColor, setHighlightColor] = useState('#FFFFFF');
     const [borderColor, setBorderColor] = useState('#000000');
-    const [borderWidth, setBorderWidth] = useState(4);
+    const [borderWidth, setBorderWidth] = useState(2);
     const [bgColor, setBgColor] = useState('#000000');
     const [bgOpacity, setBgOpacity] = useState(0.0);
-    const [animation, setAnimationState] = useState('pop');
+    const [animation, setAnimationState] = useState('smooth');
     const [showTextEditor, setShowTextEditor] = useState(false);
 
     // Karaoke (server-side ASS burn) state
     const [style, setStyle] = useState('karaoke'); // classic | karaoke
-    const [effect, setEffect] = useState('pop'); // none | glow | pop | box | highlight
+    const [effect, setEffect] = useState('smooth'); // none | glow | pop | box | highlight
     const [baseOpacity, setBaseOpacity] = useState(1.0);
-    const [uppercase, setUppercase] = useState(true);
-    const [reveal, setReveal] = useState(false);
+    const [uppercase, setUppercase] = useState(false);
+    const [reveal, setReveal] = useState(true);
     const [shadow, setShadow] = useState(0);
     const [oneWord, setOneWord] = useState(false);
     const [activePreset, setActivePreset] = useState('default');

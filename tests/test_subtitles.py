@@ -306,12 +306,12 @@ class TestAutoCaptionDefaults:
         # so the default must be a family baked into the image.
         from subtitles import AUTO_CAPTION_STYLE
         assert AUTO_CAPTION_STYLE["font_name"] in {
-            "Anton", "Liberation Sans", "Liberation Serif", "DejaVu Sans"}
+            "Anton", "Montserrat ExtraBold", "Liberation Sans", "Liberation Serif", "DejaVu Sans"}
 
-    def test_highlight_differs_from_body_text(self):
-        # The whole point of the karaoke look: the active word must stand out.
+    def test_the_spoken_word_can_be_told_apart(self):
+        # Either it has its own colour or the words after it are not there yet.
         from subtitles import AUTO_CAPTION_STYLE as s
-        assert s["highlight_color"].lower() != s["font_color"].lower()
+        assert s["reveal"] or s["highlight_color"].lower() != s["font_color"].lower()
 
     def test_captions_clear_the_platform_ui(self, tmp_path):
         from subtitles import SAFE_MARGIN_H, SAFE_MARGIN_V, generate_ass

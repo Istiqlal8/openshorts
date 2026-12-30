@@ -233,17 +233,17 @@ TOOLS = [
                 "clip_index": {"type": "integer", "description": "0-based index from list_clips."},
                 "preset": {"type": "string", "enum": list(CAPTION_PRESETS),
                            "description": (
-                               "default: Anton caps, yellow active word. "
+                               "default: small white phrases, words fade in as spoken. "
+                               "bold: Anton caps, yellow active word. "
                                "hormozi: words appear as spoken, yellow active word. "
                                "pill: purple box behind the active word. "
                                "lime: lime box behind the active word. "
                                "oneword: one big word at a time. "
-                               "clean: no outline, soft shadow, sentence case. "
-                               "smooth: small white phrases, words fade in as spoken.")},
+                               "clean: no outline, soft shadow, sentence case.")},
                 "style": {"type": "string", "enum": ["classic", "karaoke"]},
                 "position": {"type": "string", "enum": ["top", "middle", "bottom"]},
                 "font_size": {"type": "integer",
-                              "description": "44 is the default; 12 is small, 70 is huge (minimum 8)."},
+                              "description": "12 is the default (small); 44 is big, 70 is huge (minimum 8)."},
                 "font_name": {"type": "string",
                               "description": "Anton, Montserrat ExtraBold, Verdana, Arial, Impact, Georgia..."},
                 "font_color": {"type": "string", "description": "Hex color, e.g. #FFFFFF."},

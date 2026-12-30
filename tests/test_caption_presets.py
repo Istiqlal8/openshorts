@@ -58,7 +58,7 @@ def test_mcp_forwards_preset_and_new_options():
 
 def test_mcp_one_word_and_resize_set_the_line_budget():
     assert _call(one_word=True)["max_chars"] == 1
-    assert _call(font_size=70)["max_chars"] == line_budget("Anton", 70)
+    assert _call(font_size=70)["max_chars"] == line_budget("Montserrat ExtraBold", 70)
     # Resizing the one-word preset keeps it one word.
     assert "max_chars" not in _call(preset="oneword", font_size=56)
 
