@@ -1,0 +1,127 @@
+"""Repliz publisher (repliz_social.py, repliz_routes.py) against a mocked API."""
+import json
+from datetime import datetime, timedelta, timezone
+
+import httpx
+import pytest
+from fastapi import FastAPI
+from fastapi.testclient import TestClient
+
+import member_keys
+import repliz_routes
+import repliz_social as r
+import team_identity
+
+AUTH = ("ak", "sk")
+ACCOUNTS = [
+    {"_id": "tt1", "name": "Bunda", "type": "tiktok", "isConnected": True},
+    {"_id": "fb1", "name": "Binar", "type": "facebook", "isConnected": True},
+    {"_id": "ig1", "name": "Off", "type": "instagram", "isConnected": False},
+]
+
+
+@pytest.fixture
+def repliz(monkeypatch, tmp_path):
+    sent = []
+
+    def handler(request):
+        if request.headers["authorization"] != httpx.BasicAuth(*AUTH)._auth_header:
+            return httpx.Response(401, json={"message": "Unauthorized"})
+        path = request.url.path.removeprefix("/public")
+        if request.method == "POST":
+            sent.append(json.loads(request.content))
+            return httpx.Response(200, json={"scheduleId": "s1"})
+        if path == "/account":
+            return httpx.Response(200, json={"docs": ACCOUNTS, "totalPages": 1})
+        if path == "/account/tt1":
+            return httpx.Response(200, json=ACCOUNTS[0])
+        if path == "/schedule/s1":
+            return httpx.Response(200, json={"status": "error", "errorMessage": "too long",
+                                             "account": {"type": "tiktok"}})
+        return httpx.Response(404, json={"message": "account not found"})
+
+    real = httpx.Client
+    monkeypatch.setattr(r.httpx, "Client",
+                        lambda **kw: real(transport=httpx.MockTransport(handler), **kw))
+    monkeypatch.setattr(r.video_host, "enabled", lambda: True)
+    monkeypatch.setattr(r.video_host, "upload", lambda path: "https://cdn.test/v.mp4")
+    monkeypatch.setattr(member_keys, "KEYS_DIR", str(tmp_path))
+    monkeypatch.setenv("MEMBER_KEYS_SECRET", "test-secret")
+    monkeypatch.delenv("BILLING_ENABLED", raising=False)
+    monkeypatch.setattr(team_identity, "enabled", lambda: True)
+    monkeypatch.setattr(team_identity, "member_email", lambda req: req.headers.get("x-test"))
+    return sent
+
+
+def publish(**kw):
+    return r.publish(AUTH, "repliz:tt1", kw.pop("platforms", ["tiktok"]), "/x/v.mp4", "caption", "yt", **kw)
+
+
+def test_profiles_lists_only_connected_supported_accounts(repliz):
+    assert r.profiles(AUTH) == [
+        {"username": "repliz:tt1", "label": "Bunda", "connected": ["tiktok"], "via": "repliz"}]
+
+
+def test_publish_schedules_on_the_chosen_account(repliz):
+    assert publish()["request_id"] == "repliz:s1"
+    assert repliz[0]["accountId"] == "tt1"
+    assert repliz[0]["medias"][0]["url"] == "https://cdn.test/v.mp4"
+
+
+def test_publish_reads_a_plain_time_in_the_given_timezone(repliz):
+    day = (datetime.now(timezone.utc) + timedelta(days=2)).strftime("%Y-%m-%d")
+    publish(scheduled=f"{day}T12:00:00", timezone="Asia/Bangkok")
+    assert repliz[0]["scheduleAt"] == f"{day}T05:00:00+00:00"
+
+
+def test_publish_refuses_a_date_after_the_video_is_deleted(repliz):
+    late = (datetime.now(timezone.utc) + timedelta(days=20)).isoformat()
+    with pytest.raises(r.ReplizError):
+        publish(scheduled=late)
+    assert repliz == []
+
+
+def test_publish_refuses_a_platform_the_account_is_not(repliz):
+    with pytest.raises(r.ReplizError):
+        publish(platforms=["tiktok", "youtube"])
+    assert repliz == []
+
+
+def test_id_cannot_walk_the_api_path(repliz):
+    with pytest.raises(r.ReplizError):
+        r.status(AUTH, "repliz:../me")
+
+
+def test_status_reports_why_a_post_failed(repliz):
+    assert r.status(AUTH, "repliz:s1") == {"status": "failed", "results": [
+        {"platform": "tiktok", "success": False, "message": "too long"}]}
+
+
+@pytest.fixture
+def client(repliz):
+    app = FastAPI()
+    app.include_router(repliz_routes.router)
+    return TestClient(app, headers={"x-test": "ani@x.com"})
+
+
+def test_connect_stores_the_keys_for_the_team(client):
+    body = client.put("/api/repliz", json={"access_key": "ak", "secret_key": "sk"}).json()
+    assert [a["label"] for a in body["accounts"]] == ["Bunda"]
+    assert r.team_auth() == AUTH
+    assert "sk" not in body.values()
+
+
+def test_connect_does_not_store_wrong_keys(client):
+    assert client.put("/api/repliz", json={"access_key": "ak", "secret_key": "no"}).status_code == 400
+    assert r.team_auth() is None
+
+
+def test_connect_needs_a_signed_in_member(client):
+    resp = client.put("/api/repliz", json={"access_key": "ak", "secret_key": "sk"}, headers={"x-test": ""})
+    assert resp.status_code == 401
+
+
+def test_disconnect_forgets_the_keys(client):
+    client.put("/api/repliz", json={"access_key": "ak", "secret_key": "sk"})
+    assert client.delete("/api/repliz").json()["connected"] is False
+    assert r.team_auth() is None

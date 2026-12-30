@@ -15,6 +15,7 @@ import ThumbnailStudio from './components/ThumbnailStudio';
 import SaaShortsTab from './components/SaaShortsTab';
 import UGCGallery from './components/UGCGallery';
 import ScheduleWeekModal from './components/ScheduleWeekModal';
+import ReplizConnect from './components/ReplizConnect';
 import ClipEditor from './components/ClipEditor';
 import ReframeEditor from './components/ReframeEditor';
 import UsageMeter from './components/UsageMeter';
@@ -181,12 +182,12 @@ const UserProfileSelector = ({ profiles, selectedUserId, onSelect, onConnect }) 
       >
         <span className="flex items-center gap-2">
           <div className="w-5 h-5 rounded-full bg-paper3 border border-rule flex items-center justify-center font-mono text-micro text-brass shrink-0">
-            {autoId ? "S" : (selectedProfile?.username?.substring(0, 1).toUpperCase() || "U")}
+            {autoId ? "S" : ((selectedProfile?.label || selectedProfile?.username)?.substring(0, 1).toUpperCase() || "U")}
           </div>
           {autoId ? (
             <span className="hidden sm:flex"><ProfileNetworkIcons profile={selectedProfile} size={13} /></span>
           ) : (
-            <span className="hidden sm:block font-medium text-ink truncate max-w-[100px]">{selectedProfile?.username || "Select User"}</span>
+            <span className="hidden sm:block font-medium text-ink truncate max-w-[100px]">{selectedProfile?.label || selectedProfile?.username || "Select User"}</span>
           )}
         </span>
         <ChevronDown size={14} className={`text-muted transition-transform ${isOpen ? 'rotate-180' : ''}`} />
@@ -206,13 +207,13 @@ const UserProfileSelector = ({ profiles, selectedUserId, onSelect, onConnect }) 
               >
                 <div className="flex items-center gap-3">
                   <div className="w-8 h-8 rounded-full bg-paper3 flex items-center justify-center font-mono text-micro text-ink border border-rule shrink-0">
-                    {isAutoProfileId(profile.username) ? "S" : profile.username.substring(0, 2).toUpperCase()}
+                    {isAutoProfileId(profile.username) ? "S" : (profile.label || profile.username).substring(0, 2).toUpperCase()}
                   </div>
                   <div className="min-w-0">
                     <div className="text-sm font-medium text-ink2 group-hover:text-ink transition-colors truncate">
                       {isAutoProfileId(profile.username)
                         ? `Social profile ${profiles.indexOf(profile) + 1}`
-                        : profile.username}
+                        : profile.label || profile.username}
                     </div>
                     <div className="flex gap-2 mt-0.5">
                       {/* Status indicators */}
@@ -324,6 +325,8 @@ function App() {
 
   const [uploadUserId, setUploadUserId] = useState(() => localStorage.getItem('zernioProfile_v1') || '');
   const [userProfiles, setUserProfiles] = useState([]); // List of {username, connected: []}
+  // A member without a Zernio key can still post to the team's Repliz accounts.
+  const postKey = uploadPostKey || (userProfiles.some((p) => p.via === 'repliz') ? 'repliz' : '');
   // Post-generation social nudge: shown at the results peak until the user
   // either connects a network or dismisses it. Only 2.7% of cloud users who
   // reach the social flow ever connect an account — this is the moment (clips
@@ -793,11 +796,11 @@ function App() {
   }, [falKey]);
 
   useEffect(() => {
-    if ((uploadPostKey || isManaged) && userProfiles.length === 0) {
+    if ((uploadPostKey || isManaged || (!authLoading && !billingEnabled)) && userProfiles.length === 0) {
       fetchUserProfiles({ silent: true });
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [uploadPostKey, isManaged]);
+  }, [uploadPostKey, isManaged, authLoading, billingEnabled]);
 
   // For managed users, fetch the durable R2 URLs of the current job's clips. The
   // preview player prefers them (free egress, edge-served, and not competing with
@@ -888,7 +891,7 @@ function App() {
   // silent: background auto-fetch — never alert(), just log. Managed users need
   // no local key (the server resolves its own); BYOK sends the header.
   const fetchUserProfiles = async ({ silent = false } = {}) => {
-    if (!uploadPostKey && !isManaged) return;
+    if (!uploadPostKey && !isManaged && billingEnabled) return;
     try {
       const res = await apiFetch('/api/social/user', {
         headers: uploadPostKey ? { 'X-Zernio-Key': uploadPostKey } : {}
@@ -915,7 +918,7 @@ function App() {
   // A self-hosted server running the moment picker on a local LLM
   // (LLM_BASE_URL) does not need a Gemini key for the core pipeline.
   const geminiOk = !!apiKey || !!localLlm;
-  const keysMissing = !billingEnabled && (!geminiOk || !uploadPostKey);
+  const keysMissing = !billingEnabled && (!geminiOk || !postKey);
   const needsPlan = billingEnabled && !isManaged;   // hosted, signed-out or no active plan/trial
 
   // Fresh sign-up: Clip Generator tutorial (AuthContext set os_show_clip_tutorial
@@ -1052,7 +1055,8 @@ function App() {
   // Social nudge visibility: managed users with clips on screen and no network
   // connected yet. userProfiles being empty (not yet fetched / none created)
   // also counts as "not connected" — that is the 97% case.
-  const connectedSocials = ((userProfiles.find((p) => p.username === uploadUserId) || userProfiles[0])?.connected) || [];
+  const selectedConnected = (userProfiles.find((p) => p.username === uploadUserId) || userProfiles[0])?.connected ?? null;
+  const connectedSocials = selectedConnected || [];
   const showAutopilotNudge = billingEnabled && isManaged && !autopilotNudgeDismissed && !autopilotOn && !tutorialLock;
   const showSocialNudge = isManaged && !socialNudgeDismissed && connectedSocials.length === 0 && !tutorialLock
     && !showAutopilotNudge;
@@ -1609,7 +1613,7 @@ function App() {
               >
                 <AlertTriangle size={12} />
                 <span className="hidden md:inline">
-                  {!geminiOk && !uploadPostKey
+                  {!geminiOk && !postKey
                     ? 'Gemini & Zernio keys missing'
                     : !geminiOk
                       ? 'Gemini API Key Missing'
@@ -1629,7 +1633,7 @@ function App() {
               <div className="min-w-0">
                 <span className="font-medium text-ink">Required API keys missing.</span>{' '}
                 <span className="text-muted">
-                  {!geminiOk && !uploadPostKey
+                  {!geminiOk && !postKey
                     ? 'Set your Gemini and Zernio API keys to use OpenShorts.'
                     : !geminiOk
                       ? 'Set your Gemini API key to use OpenShorts.'
@@ -1788,6 +1792,7 @@ function App() {
                 </div>
               </div>
 
+                  <ReplizConnect onChange={() => fetchUserProfiles({ silent: true })} />
                 </>
               )}
 
@@ -1910,7 +1915,7 @@ function App() {
 
           {/* View: SaaS Shorts */}
           {activeTab === 'saasshorts' && (
-            <SaaShortsTab geminiApiKey={apiKey} elevenLabsKey={elevenLabsKey} falKey={falKey} uploadPostKey={uploadPostKey} uploadUserId={uploadUserId} managed={isManaged} />
+            <SaaShortsTab geminiApiKey={apiKey} elevenLabsKey={elevenLabsKey} falKey={falKey} uploadPostKey={postKey} uploadUserId={uploadUserId} managed={isManaged} />
           )}
 
           {/* View: AI Agent */}
@@ -2107,7 +2112,7 @@ function App() {
           {activeTab === 'thumbnails' && (
             <ThumbnailStudio
               geminiApiKey={apiKey}
-              uploadPostKey={uploadPostKey}
+              uploadPostKey={postKey}
               uploadUserId={uploadUserId}
               managed={isManaged}
               onCreateClips={(sessionId) => {
@@ -2469,12 +2474,12 @@ function App() {
                           initialState={projectState?.clips?.find((c) => c.index === i) || null}
                           onStateChange={handleClipStateChange}
                           durable={durableClips[i]}
-                          uploadPostKey={uploadPostKey}
+                          uploadPostKey={postKey}
                           uploadUserId={uploadUserId}
                           geminiApiKey={apiKey}
                           elevenLabsKey={elevenLabsKey}
                           isManaged={isManaged}
-                          connectedPlatforms={(userProfiles.find((p) => p.username === uploadUserId) || userProfiles[0])?.connected ?? null}
+                          connectedPlatforms={selectedConnected}
                           onConnectSocials={isManaged ? handleConnectSocials : null}
                           onPlay={(time) => handleClipPlay(time)}
                           onPause={handleClipPause}
@@ -2518,7 +2523,7 @@ function App() {
         isOpen={showKeyModal}
         onClose={() => setShowKeyModal(false)}
         eyebrow="SETUP"
-        title={!geminiOk && !uploadPostKey
+        title={!geminiOk && !postKey
           ? 'Required API Keys Missing'
           : !geminiOk
             ? 'Gemini API Key Required'
@@ -2611,9 +2616,10 @@ function App() {
         onClose={() => setShowScheduleWeek(false)}
         clips={results?.clips || []}
         jobId={jobId}
-        uploadPostKey={uploadPostKey}
+        uploadPostKey={postKey}
         uploadUserId={uploadUserId}
         isManaged={isManaged}
+        connectedPlatforms={selectedConnected}
       />
 
       {/* Pre-flight quality gate */}

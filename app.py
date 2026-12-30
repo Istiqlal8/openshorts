@@ -33,6 +33,7 @@ import zernio_social
 import product_cover
 import product_videos
 import member_keys
+import repliz_social
 import gemini_tts
 import tts_voice
 import clip_products
@@ -216,7 +217,23 @@ async def resolve_upload_post(request: Request, body_key: Optional[str] = None):
     header = request.headers.get("X-Zernio-Key")
     key = (header or body_key or member_keys.for_request(request, "zernio")
            or os.environ.get("ZERNIO_API_KEY"))
+    if not key and repliz_social.auth_for(request):
+        key = REPLIZ_ONLY
     return key, None
+
+
+# Stands in for the Zernio key of a member who only posts through Repliz.
+REPLIZ_ONLY = "repliz"
+
+
+def _publisher(request, key, profile):
+    """The publish function of whoever serves ``profile``: Repliz or Zernio."""
+    if not repliz_social.is_repliz(profile):
+        return functools.partial(zernio_social.publish, key, profile)
+    auth = repliz_social.auth_for(request)
+    if not auth:
+        raise HTTPException(status_code=400, detail="Repliz is not connected. Connect it in Settings.")
+    return functools.partial(repliz_social.publish, auth, profile)
 
 
 def resolve_post_profile(forced_profile: Optional[str], client_profile: Optional[str]) -> str:
@@ -2728,6 +2745,8 @@ import groq_key
 import product_routes as _product_routes
 import member_key_routes as _member_key_routes
 app.include_router(_member_key_routes.router)
+import repliz_routes as _repliz_routes
+app.include_router(_repliz_routes.router)
 import tts_routes as _tts_routes
 app.include_router(_tts_routes.router)
 app.include_router(_product_routes.router)
@@ -6525,7 +6544,7 @@ async def post_to_socials(req: SocialPostRequest, request: Request):
 
         if not BILLING_ENABLED:
             yt_title = youtube_title(req.title or clip.get('video_title_for_youtube_short', final_title))
-            return await _zernio(zernio_social.publish, upload_key, post_user, req.platforms,
+            return await _zernio(_publisher(request, upload_key, post_user), req.platforms,
                                  file_path, final_description, yt_title,
                                  req.scheduled_date, req.timezone)
 
@@ -6599,6 +6618,13 @@ async def social_post_status(request_id: str, request: Request):
     successfully!" either way.
     """
     if not BILLING_ENABLED:
+        if repliz_social.is_repliz(request_id):
+            auth = repliz_social.auth_for(request)
+            if not auth:
+                return {"status": "unknown"}
+            data = await _zernio(repliz_social.status, auth, request_id)
+            _log_post_failures(request_id, data["status"], data["results"])
+            return data
         # The caller's own Zernio key only reads that account's posts.
         key, _ = await resolve_upload_post(request, None)
         if not key:
@@ -6686,7 +6712,8 @@ async def _managed_social_user(request, api_key, profile):
 async def get_social_user(request: Request):
     """The caller's social profiles and what each has connected.
 
-    Self-host: every Zernio profile on the caller's own key.
+    Self-host: every Zernio profile on the caller's own key, then the team's
+    Repliz accounts.
     Managed: Upload-Post with the server key, ONLY the caller's own profile.
     """
     api_key, forced_profile = await resolve_upload_post(request, None)
@@ -6696,7 +6723,13 @@ async def get_social_user(request: Request):
     if BILLING_ENABLED:
         return await _managed_social_user(request, api_key, forced_profile)
 
-    profiles = await _zernio(zernio_social.profiles, api_key)
+    profiles = [] if api_key == REPLIZ_ONLY else await _zernio(zernio_social.profiles, api_key)
+    auth = repliz_social.auth_for(request)
+    if auth:
+        try:
+            profiles += await _zernio(repliz_social.profiles, auth)
+        except HTTPException as e:  # Zernio profiles still work without it
+            print(f"⚠️ [Repliz] accounts not listed: {e.detail}")
     return {"profiles": profiles} if profiles else {"profiles": [], "error": "No profiles found"}
 
 
@@ -7665,13 +7698,14 @@ async def thumbnail_publish(
     publish_jobs[publish_id] = {"status": "uploading", "result": None, "error": None,
                                 "user_id": session.get("user_id")}
 
+    publish = None if BILLING_ENABLED else _publisher(request, upload_key, post_user)
+
     def do_upload():
         """Runs in a thread via BackgroundTasks — does the actual multipart upload."""
         try:
             if not BILLING_ENABLED:
-                result = zernio_social.publish(upload_key, post_user, ["youtube"], video_path,
-                                               description, youtube_title(title),
-                                               None, "UTC", thumb_path)
+                result = publish(["youtube"], video_path, description, youtube_title(title),
+                                 None, "UTC", thumb_path)
                 publish_jobs[publish_id]["status"] = "done"
                 publish_jobs[publish_id]["result"] = result
                 return
@@ -8006,7 +8040,7 @@ async def saasshorts_post_to_socials(req: SaaSPostRequest, request: Request):
             final_description = script.get("full_narration", "Check this out!")
 
         if not BILLING_ENABLED:
-            return await _zernio(zernio_social.publish, upload_key, post_user, req.platforms,
+            return await _zernio(_publisher(request, upload_key, post_user), req.platforms,
                                  file_path, final_description, youtube_title(final_title),
                                  req.scheduled_date, req.timezone)
 

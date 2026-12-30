@@ -89,7 +89,7 @@ function detectTimezone() {
     }
 }
 
-export default function ScheduleWeekModal({ isOpen, onClose, clips, jobId, uploadPostKey, uploadUserId, isManaged }) {
+export default function ScheduleWeekModal({ isOpen, onClose, clips, jobId, uploadPostKey, uploadUserId, isManaged, connectedPlatforms = null }) {
     const [time, setTime] = useState('12:00');
     const [timezone, setTimezone] = useState(detectTimezone);
     const [platforms, setPlatforms] = useState({
@@ -124,7 +124,11 @@ export default function ScheduleWeekModal({ isOpen, onClose, clips, jobId, uploa
 
     if (!isOpen) return null;
 
-    const selectedPlatforms = Object.keys(platforms).filter(k => platforms[k]);
+    // null: the profile's accounts are not known, so nothing is held back.
+    const isConnected = (p) => !connectedPlatforms || connectedPlatforms.includes(p);
+    const selectedPlatforms = Object.keys(platforms).filter(k => platforms[k] && isConnected(k));
+
+    const viaRepliz = String(uploadUserId || '').startsWith('repliz:');
 
     // Managed (cloud plan/trial) users post with the server-side key — no BYOK needed
     const canPost = isManaged || (uploadPostKey && uploadUserId);
@@ -212,7 +216,7 @@ export default function ScheduleWeekModal({ isOpen, onClose, clips, jobId, uploa
                 </button>
             ) : (
                 <a
-                    href="https://zernio.com/dashboard"
+                    href={viaRepliz ? 'https://repliz.com' : 'https://zernio.com/dashboard'}
                     target="_blank"
                     rel="noopener noreferrer"
                     className="btn-primary flex-1 no-underline"
@@ -238,7 +242,7 @@ export default function ScheduleWeekModal({ isOpen, onClose, clips, jobId, uploa
             {!canPost && (
                 <div className="mb-4 p-3 bg-warn/10 text-warn text-xs rounded-input flex items-start gap-2">
                     <AlertCircle size={14} className="mt-0.5 shrink-0" />
-                    <div>Set your Zernio API key in Settings first.</div>
+                    <div>Connect Zernio or Repliz in Settings first.</div>
                 </div>
             )}
 
@@ -365,7 +369,7 @@ export default function ScheduleWeekModal({ isOpen, onClose, clips, jobId, uploa
                 <label className="eyebrow block mb-2">platforms</label>
                 <SegmentedControl
                     multi
-                    options={PLATFORM_OPTIONS.map(opt => ({ ...opt, disabled: scheduling }))}
+                    options={PLATFORM_OPTIONS.map(opt => ({ ...opt, disabled: scheduling || !isConnected(opt.value) }))}
                     value={selectedPlatforms}
                     onChange={(arr) => setPlatforms({
                         tiktok: arr.includes('tiktok'),
@@ -379,7 +383,7 @@ export default function ScheduleWeekModal({ isOpen, onClose, clips, jobId, uploa
                 this modal writes no captions of its own either (it sends the
                 clip's generated title/description), and tiktok keeps none of
                 them on a draft. Say it before the button, not after. */}
-            {platforms.tiktok && !scheduling && !done && <TikTokDraftNotice />}
+            {selectedPlatforms.includes('tiktok') && !scheduling && !done && <TikTokDraftNotice />}
 
             {/* Progress bar */}
             {(scheduling || done) && (
