@@ -2,7 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { Package } from 'lucide-react';
 import { apiJson } from '../lib/api';
 import SegmentedControl from './ui/SegmentedControl';
-import { PRODUCT_LAYOUTS } from '../lib/productLibrary';
+import { DEFAULT_LAYOUT, PRODUCT_LAYOUTS } from '../lib/productLibrary';
 
 // Pick a team product video before generating: every clip of the job comes
 // out combined with it. Renders nothing where the library does not exist
@@ -21,7 +21,7 @@ export default function ProductChoice({ value, onChange }) {
       </p>
     );
   }
-  const pick = (id) => onChange(id ? { id, layout: value?.layout || 'end' } : null);
+  const pick = (id) => onChange(id ? { id, layout: value?.layout || DEFAULT_LAYOUT } : null);
   return (
     <div className="mt-4 space-y-2">
       <label className="flex items-center gap-2 text-xs text-ink2">

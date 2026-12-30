@@ -238,16 +238,17 @@ TOOLS = [
                                "pill: purple box behind the active word. "
                                "lime: lime box behind the active word. "
                                "oneword: one big word at a time. "
-                               "clean: no outline, soft shadow, sentence case.")},
+                               "clean: no outline, soft shadow, sentence case. "
+                               "smooth: small white phrases, words fade in as spoken.")},
                 "style": {"type": "string", "enum": ["classic", "karaoke"]},
                 "position": {"type": "string", "enum": ["top", "middle", "bottom"]},
                 "font_size": {"type": "integer",
-                              "description": "44 is the default (M); 34 = S, 56 = L, 70 = XL."},
+                              "description": "44 is the default; 12 is small, 70 is huge (minimum 8)."},
                 "font_name": {"type": "string",
                               "description": "Anton, Montserrat ExtraBold, Verdana, Arial, Impact, Georgia..."},
                 "font_color": {"type": "string", "description": "Hex color, e.g. #FFFFFF."},
                 "highlight_color": {"type": "string", "description": "Karaoke active-word color (or box color with effect 'highlight')."},
-                "effect": {"type": "string", "enum": ["none", "pop", "glow", "box", "highlight"],
+                "effect": {"type": "string", "enum": ["none", "pop", "glow", "box", "highlight", "smooth"],
                            "description": "Karaoke active-word effect; 'highlight' = solid box behind it."},
                 "reveal": {"type": "boolean", "description": "Karaoke: words appear as they are spoken."},
                 "one_word": {"type": "boolean", "description": "Show one word at a time."},

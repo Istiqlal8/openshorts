@@ -5,7 +5,7 @@ import { apiJson } from '../lib/api';
 import Modal from './ui/Modal';
 import SegmentedControl from './ui/SegmentedControl';
 import ProductPicker from './ProductPicker';
-import { PRODUCT_LAYOUTS as LAYOUTS } from '../lib/productLibrary';
+import { DEFAULT_LAYOUT, PRODUCT_LAYOUTS as LAYOUTS } from '../lib/productLibrary';
 
 // Attach a product video from the team library to one clip. The clip file is
 // untouched: posting and Schedule Week publish the combined file the server
@@ -21,7 +21,7 @@ function setClipProduct(jobId, clipIndex, productId, layout) {
 
 export default function ProductModal({ isOpen, onClose, jobId, clipIndex, current, onChange }) {
   const [productId, setProductId] = useState(current?.id || null);
-  const [layout, setLayout] = useState(current?.layout || 'end');
+  const [layout, setLayout] = useState(current?.layout || DEFAULT_LAYOUT);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(null);
   const [preview, setPreview] = useState(null);
@@ -29,7 +29,7 @@ export default function ProductModal({ isOpen, onClose, jobId, clipIndex, curren
   useEffect(() => {
     if (!isOpen) return;
     setProductId(current?.id || null);
-    setLayout(current?.layout || 'end');
+    setLayout(current?.layout || DEFAULT_LAYOUT);
     setError(null);
     setPreview(null);
   }, [isOpen]);

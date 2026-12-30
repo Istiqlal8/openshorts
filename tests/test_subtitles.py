@@ -222,7 +222,7 @@ class TestGenerateAss:
         # Gentle range: the old 75->112 pop was so wide that a frame caught
         # mid-animation read as a sizing bug rather than a beat.
         assert "\\fscx90\\fscy90" in content
-        assert "\\t(0,110,\\fscx108\\fscy108)" in content
+        assert "\\t(0,110,\\fscx100\\fscy100)" in content
 
     def test_uppercase_transform(self, tmp_path):
         from subtitles import generate_ass
@@ -434,3 +434,47 @@ class TestBurnWithMark:
         cmd = captured["cmd"]
         assert cmd[:5] == ["ffmpeg", "-y", "-i", "in.mp4", "-vf"]
         assert cmd[5:8] == [cmd[5], "-c:a", "copy"] and cmd[-1] == "out.mp4"
+
+
+class TestSteadyLines:
+    """Lines neither overlap nor shift sideways while they are on screen."""
+
+    # The second line starts before the ASR says the first one ended.
+    WORDS = [_w(" kena", 0.0, 0.3), _w(" gadget", 0.3, 1.0), _w(" bisa", 0.7, 1.3)]
+
+    def _events(self, tmp_path, words=None, **kw):
+        from subtitles import generate_ass
+        out = tmp_path / "subs.ass"
+        transcript = {"segments": [{"words": words or self.WORDS}]}
+        assert generate_ass(transcript, 0, 10, str(out), **kw) is True
+        return [l for l in out.read_text(encoding="utf-8-sig").splitlines()
+                if l.startswith("Dialogue:")]
+
+    def test_a_line_ends_when_the_next_one_starts(self, tmp_path):
+        events = self._events(tmp_path, max_chars=12)
+        ends = [e.split(",")[2] for e in events]
+        assert ends[1] == events[2].split(",")[1] == "0:00:00.70"
+
+    def test_a_short_pause_does_not_blink_the_line_off(self, tmp_path):
+        words = [_w(" satu", 0.0, 0.4), _w(" dua", 0.6, 1.0)]
+        events = self._events(tmp_path, words, max_chars=4)
+        assert events[0].split(",")[2] == "0:00:00.60"
+
+    def test_pop_scales_only_when_the_line_appears(self, tmp_path):
+        events = self._events(tmp_path, max_chars=40, max_duration=5, effect="pop")
+        assert ["fscx" in e for e in events] == [True, False, False]
+
+    def test_smooth_is_one_event_per_phrase(self, tmp_path):
+        words = [_w(" Halo.", 0.0, 0.4), _w(" Ini", 0.4, 0.6), _w(" buku", 0.6, 1.0)]
+        events = self._events(tmp_path, words, effect="smooth", reveal=True, max_chars=33,
+                              highlight_color="#FFFFFF")
+        assert [e.count("\\t(") for e in events] == [1, 2]
+
+    def test_smooth_without_reveal_eases_the_active_colour(self, tmp_path):
+        event = self._events(tmp_path, effect="smooth", highlight_color="#FFE500",
+                             max_chars=40, max_duration=5)[0]
+        assert "\\1c&H00E5FF&" in event and "\\alpha" not in event
+
+    def test_small_sizes_are_not_rounded_up(self, tmp_path):
+        from subtitles import subtitles_filter
+        assert "Fontsize=6," in subtitles_filter("a.srt", fontsize=8)

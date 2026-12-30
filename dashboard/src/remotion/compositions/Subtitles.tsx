@@ -31,7 +31,8 @@ export const Subtitles: React.FC<SubtitlesProps> = ({ config }) => {
   const blocks = groupCaptionsIntoBlocks(
     config.captions,
     config.maxChars ?? 20,
-    config.maxDurationMs ?? 2000
+    config.maxDurationMs ?? 2000,
+    config.style.animation === "smooth"
   );
 
   return (
@@ -130,7 +131,7 @@ const SubtitleBlock: React.FC<SubtitleBlockProps> = ({
             <WordSpan
               word={word.text}
               isActive={i === activeIndex}
-              hidden={!!style.reveal && activeIndex >= 0 && i > activeIndex}
+              hidden={style.animation !== "smooth" && !!style.reveal && activeIndex >= 0 && i > activeIndex}
               style={style}
               fontStack={fontStack}
               animation={style.animation}
@@ -203,11 +204,10 @@ const WordSpan: React.FC<WordSpanProps> = ({
           config: { mass: 0.5, stiffness: 300, damping: 12 },
           durationInFrames: 10,
         });
-        // Same range as the burned pop (\fscx90 -> \fscx108). A transform
-        // takes no layout space, so the old 1.25 spilled over the space on
-        // both sides and glued the active word to its neighbours.
-        const scaleValue = interpolate(scale, [0, 1], [0.9, 1.08]);
-        transform = `scale(${scaleValue})`;
+        // As burned: only the line's entrance pops (\fscx90 -> \fscx100).
+        if (wordStartFrame === 0) {
+          transform = `scale(${interpolate(scale, [0, 1], [0.9, 1])})`;
+        }
         break;
       }
       case "karaoke": {
@@ -229,6 +229,14 @@ const WordSpan: React.FC<WordSpanProps> = ({
         break;
     }
   }
+
+  // Smooth: words ease in where they stand (caption_motion.smooth_line).
+  const sinceWordMs = (frame / fps) * 1000 - (wordStartMs - blockStartMs) + 60;
+  const fade = interpolate(sinceWordMs, [0, 140], [0, 1], {
+    extrapolateLeft: "clamp",
+    extrapolateRight: "clamp",
+  });
+  const opacity = animation === "smooth" && style.reveal ? fade : 1;
 
   // Text stroke via textShadow (CSS paint-order not reliable in Remotion)
   const strokeShadow =
@@ -258,6 +266,7 @@ const WordSpan: React.FC<WordSpanProps> = ({
             .filter(Boolean)
             .join(", ") || "none",
         visibility: hidden ? "hidden" : "visible",
+        opacity,
         transform,
         display: "inline-block",
         transition: "none",

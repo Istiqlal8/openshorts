@@ -2350,7 +2350,8 @@ if __name__ == '__main__':
     parser.add_argument('--product-id', type=str,
                         help="Team product video every clip is published with (product_videos.py).")
     parser.add_argument('--product-layout', type=str, default="end",
-                        help="Where that product goes: end, stack (below) or top (above).")
+                        help="Where that product goes: cover (over the clip), end, "
+                             "stack (below) or top (above).")
 
     args = parser.parse_args()
     output_format = args.format

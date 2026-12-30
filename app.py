@@ -30,6 +30,7 @@ from starlette.background import BackgroundTask
 from pydantic import BaseModel
 from s3_uploader import upload_job_artifacts, list_all_clips, upload_actor_to_s3, list_actor_gallery, upload_video_to_gallery, list_video_gallery
 import zernio_social
+import product_cover
 import product_videos
 import member_keys
 import gemini_tts
@@ -1149,7 +1150,7 @@ def _unmark_local_job(job_id, clip_index, clean_filename):
             pass
 
 
-def _reapply_captions(job_id, clip_index, video_path):
+def _reapply_captions(job_id, clip_index, video_path, layout=None):
     """Re-burn the default captions onto a freshly derived file.
 
     Captions must always be the LAST layer. Editing or hooking a clip that
@@ -1157,6 +1158,8 @@ def _reapply_captions(job_id, clip_index, video_path):
     subtitle pass then stacked a second caption layer on top of the first —
     visibly doubled and unreadable in real user clips (26-jul-2026). So the
     derivation runs on the clean file and captions go back on afterwards.
+
+    ``layout``: the file's layout ranges when they are not the clip's own.
 
     Returns the captioned path, or None if there was nothing to caption.
     """
@@ -1187,9 +1190,10 @@ def _reapply_captions(job_id, clip_index, video_path):
         if clip.get('caption_style'):
             return _restyle_captions(video_path, transcript, start, end,
                                      clip['caption_style'],
-                                     clip.get('layout_ranges'))
+                                     clip.get('layout_ranges') if layout is None else layout)
         import main as _main
-        return _main.auto_caption_clip(video_path, transcript, start, end)
+        seams = None if layout is None else layout_ranges.split_ranges(layout)
+        return _main.auto_caption_clip(video_path, transcript, start, end, split_ranges=seams)
     except Exception as e:
         print(f"⚠️  Could not re-apply captions to {video_path}: {e}")
         return None
@@ -6357,7 +6361,25 @@ async def _product_voice(request):
     return {"api_key": await resolve_gemini(request), "voice": tts_voice.for_request(request)}
 
 
-def _clip_product_file(job_id, clip, voice=None):
+def _covered_clip(job_id, clip_index, clip, product, out):
+    """The clip under its product ("cover" layout) with its captions on top,
+    or None when it carries none that can be burned again."""
+    output_dir = os.path.join(OUTPUT_DIR, job_id)
+    filename = clip['video_url'].split('/')[-1]
+    clean = _strip_burned_captions(output_dir, filename)
+    # A dubbed clip speaks another language than the stored transcript.
+    if clean == filename or clean.startswith("translated_"):
+        return None
+    clean_path = os.path.join(output_dir, clean)
+    ranges = clip.get('layout_ranges') or layout_ranges.read(clean_path)
+
+    def recaption(path, duration):
+        return _reapply_captions(job_id, clip_index, path,
+                                 product_cover.visible_layout(ranges, duration))
+    return product_cover.render_captioned(clean_path, product, out, recaption)
+
+
+def _clip_product_file(job_id, clip_index, clip, voice=None):
     """The file to publish for a clip: combined with its product when it has
     one (product_videos.render, cached), its script spoken in ``voice``
     ({api_key, voice}) on the "end" layout. Blocking: run through to_thread."""
@@ -6380,6 +6402,10 @@ def _clip_product_file(job_id, clip, voice=None):
     out = os.path.join(OUTPUT_DIR, job_id, product_videos.combined_name(
         filename, product['id'], choice['layout'], vo and vo['tag']))
     try:
+        if (choice['layout'] == 'cover'
+                and not product_videos.fresh(out, clip_path, product_videos.video_path(product))
+                and _covered_clip(job_id, clip_index, clip, product, out)):
+            return out
         return product_videos.render(clip_path, product, choice['layout'], out, vo)
     except product_videos.ProductError as e:
         raise HTTPException(status_code=500, detail=str(e))
@@ -6416,7 +6442,7 @@ async def set_clip_product(req: ClipProductRequest, request: Request):
         raise HTTPException(status_code=404, detail="Product not found")
     clip = clips[req.clip_index]
     choice = {"id": req.product_id, "layout": req.layout} if req.product_id else None
-    path = await asyncio.to_thread(_clip_product_file, req.job_id, {**clip, 'product': choice},
+    path = await asyncio.to_thread(_clip_product_file, req.job_id, req.clip_index, {**clip, 'product': choice},
                                    await _product_voice(request))
     if choice:
         clip['product'] = choice
@@ -6468,7 +6494,7 @@ async def post_to_socials(req: SocialPostRequest, request: Request):
         if not os.path.exists(file_path):
              raise HTTPException(status_code=404, detail=f"Video file not found: {file_path}")
         if clip.get('product'):
-            file_path = await asyncio.to_thread(_clip_product_file, req.job_id, clip,
+            file_path = await asyncio.to_thread(_clip_product_file, req.job_id, req.clip_index, clip,
                                                 await _product_voice(request))
 
         # Construct parameters for Upload-Post API

@@ -5,6 +5,7 @@ import sys
 
 from ffmpeg_utils import (video_encode_args, escape_filter_value, QUALITY,
                           METADATA_SCRUB, finished_before_crash)
+import caption_motion
 import gpu_decode
 
 
@@ -149,11 +150,13 @@ def generate_srt_from_video(video_path, output_path, max_chars=20, max_duration=
     return generate_srt(transcript, 0, duration, output_path, max_chars, max_duration)
 
 
-def _collect_word_blocks(transcript, clip_start, clip_end, max_chars=20, max_duration=2.0):
+def _collect_word_blocks(transcript, clip_start, clip_end, max_chars=20, max_duration=2.0,
+                         phrases=False):
     """
     Flatten transcript words for a clip range and group them into short blocks
     suitable for vertical video. Returns a list of blocks; each block is a list
     of {'word', 'start', 'end'} dicts with times relative to the clip.
+    ``phrases`` also starts a new block after a sentence or a pause.
 
     Continuation fragments are merged defensively here too, because transcripts
     from old jobs on disk store unmerged tokens (the leading space is still
@@ -189,7 +192,8 @@ def _collect_word_blocks(transcript, clip_start, clip_end, max_chars=20, max_dur
         current_text_len = sum(len(w['word']) + 1 for w in current_block)
         duration = word['end'] - block_start
 
-        if current_text_len + len(word['word']) > max_chars or duration > max_duration:
+        if (current_text_len + len(word['word']) > max_chars or duration > max_duration
+                or (phrases and caption_motion.ends_phrase(current_block[-1], word))):
             blocks.append(current_block)
             current_block = [word]
             block_start = word['start']
@@ -198,7 +202,7 @@ def _collect_word_blocks(transcript, clip_start, clip_end, max_chars=20, max_dur
 
     if current_block:
         blocks.append(current_block)
-    return blocks
+    return caption_motion.close_gaps(blocks)
 
 
 def generate_srt(transcript, clip_start, clip_end, output_path, max_chars=20, max_duration=2.0):
@@ -285,7 +289,26 @@ CAPTION_PRESETS = {
               "highlight_color": "#FFFFFF", "border_width": 0, "shadow": 2,
               "effect": "none", "uppercase": False, "base_opacity": 0.7,
               "max_chars": 12},
+    # Small white phrases whose words fade in as they are spoken (CapCut).
+    "smooth": {**_PRESET_BASE, "font_name": "Montserrat ExtraBold", "font_size": 12,
+               "highlight_color": "#FFFFFF", "border_width": 2, "effect": "smooth",
+               "uppercase": False, "reveal": True, "max_chars": 33,
+               "max_duration": 2.6},
 }
+
+# Smallest caption size the API takes, in the same units as font_size.
+MIN_FONT_SIZE = 8
+
+
+def _burn_size(font_size):
+    """font_size in PlayResY=288 units, as libass gets it."""
+    return max(6, int(_clamp_number(font_size, MIN_FONT_SIZE, 200, 16) * 0.85))
+
+
+def _outline_for(width, burn_size):
+    """Outline width; thinner on small text, which a full one would swallow."""
+    return round(width * burn_size / 28, 2) if burn_size < 13 else width
+
 
 # Characters per line at font size 44, per font (Anton is condensed,
 # Montserrat wide). Mirrors lineBudget in SubtitleModal.jsx.
@@ -294,7 +317,7 @@ _LINE_CHARS = {"Anton": 16, "Montserrat ExtraBold": 9, "Impact": 16}
 
 def line_budget(font_name, font_size):
     """max_chars that keeps one line inside the 9:16 frame at this size."""
-    size = _clamp_number(font_size, 10, 200, 44)
+    size = _clamp_number(font_size, MIN_FONT_SIZE, 200, 44)
     return max(6, round(_LINE_CHARS.get(font_name, 14) * 44 / size))
 
 
@@ -360,9 +383,11 @@ def generate_ass(transcript, clip_start, clip_end, output_path,
     the highlight moves with the audio without flicker.
 
     effect: "none" | "glow" (neon shine around the active word) |
-            "pop" (active word scales up) | "box" (thick colored outline) |
+            "pop" (the line pops in, active word coloured) |
+            "box" (thick colored outline) |
             "highlight" (active word on a solid box in highlight_color, the
-            CapCut / Submagic look).
+            CapCut / Submagic look) |
+            "smooth" (one event per line, words ease in: caption_motion).
     base_opacity: opacity of the non-active words — dimmed base text is the
     modern captioneer look (e.g. 0.4).
     reveal: words not spoken yet are invisible, so the line builds up word
@@ -372,14 +397,13 @@ def generate_ass(transcript, clip_start, clip_end, output_path,
     0 it is the soft "clean" look; a hard outline does not need it.
     max_chars=1 puts one word on screen at a time.
     """
-    blocks = _collect_word_blocks(transcript, clip_start, clip_end, max_chars, max_duration)
+    blocks = _collect_word_blocks(transcript, clip_start, clip_end, max_chars, max_duration,
+                                  phrases=effect == "smooth")
     if not blocks:
         return False
 
     # Match the SRT burn path: PlayResY 288 keeps font sizes consistent.
-    final_fontsize = int(_clamp_number(fontsize, 10, 200, 16) * 0.85)
-    if final_fontsize < 10:
-        final_fontsize = 10
+    final_fontsize = _burn_size(fontsize)
 
     align_map = {'top': 8, 'middle': 5, 'bottom': 2}
     ass_alignment = align_map.get(str(alignment).lower(), 2)
@@ -416,11 +440,13 @@ def generate_ass(transcript, clip_start, clip_end, output_path,
         # 0 is a real choice now (the shadow-only "clean" look); before the
         # slider's "None" still drew a 1px outline. Without a shadow keep the
         # old floor, or white text on a white wall disappears.
-        outline_width = int(border_width) if shadow else max(1, int(border_width))
+        outline_width = _outline_for(
+            int(border_width) if shadow else max(1, int(border_width)), final_fontsize)
 
     back_colour = hex_to_ass_color("#000000", 0.55 if shadow else 0.0)
     highlight_inline = _hex_to_ass_inline_color(highlight_color, fallback="FFD700")
 
+    line_pop = ""
     # Inline override tags for the active word; {\r} after it resets to the
     # (dimmed) style so the rest of the block stays untouched.
     if effect == "glow":
@@ -438,10 +464,10 @@ def generate_ass(transcript, clip_start, clip_end, output_path,
         # white text nobody can read.
         active_prefix = "{\\rActive}"
     elif effect == "pop":
-        # Gentle pop. The old 75->112 range started the word so small that any
-        # frame caught mid-animation read as a sizing bug rather than a beat.
-        active_prefix = (f"{{\\c{highlight_inline}"
-                         f"\\fscx90\\fscy90\\t(0,110,\\fscx108\\fscy108)}}")
+        # Gentle pop, on the whole line as it appears. Scaling only the active
+        # word changed the line's width, so its neighbours shook on every word.
+        active_prefix = f"{{\\c{highlight_inline}}}"
+        line_pop = "{\\fscx90\\fscy90\\t(0,110,\\fscx100\\fscy100)}"
     else:
         active_prefix = f"{{\\c{highlight_inline}}}"
 
@@ -481,6 +507,16 @@ def generate_ass(transcript, clip_start, clip_end, output_path,
 
     events = []
     for block in blocks:
+        if effect == "smooth":
+            texts = [_escape_ass_text(w['word']) for w in block]
+            line = caption_motion.smooth_line(
+                block, [t.upper() for t in texts] if uppercase else texts,
+                f"&H{primary_colour[4:]}&", highlight_inline, reveal,
+                (outline_colour[2:4], back_colour[2:4]))
+            events.append(
+                f"Dialogue: 0,{_ass_time(block[0]['start'])},{_ass_time(block[-1]['end'])},"
+                f"Default,,0,0,0,,{seam_prefix(block[0]['start'])}{line}")
+            continue
         for i, word in enumerate(block):
             # Event runs until the next word starts (no flicker in gaps);
             # the last word holds until the block ends.
@@ -489,17 +525,18 @@ def generate_ass(transcript, clip_start, clip_end, output_path,
             if ev_end <= ev_start:
                 continue
 
+            pop = line_pop if i == 0 else ""
             parts = []
             for j, other in enumerate(block):
                 text = _escape_ass_text(other['word'])
                 if uppercase:
                     text = text.upper()
                 if j == i:
-                    parts.append(f"{active_prefix}{text}{{\\r}}")
+                    parts.append(f"{active_prefix}{pop}{text}{{\\r}}")
                 elif reveal and j > i:
                     parts.append(f"{{\\alpha&HFF&}}{text}{{\\r}}")
                 else:
-                    parts.append(text)
+                    parts.append(f"{pop}{text}{{\\r}}" if pop else text)
 
             events.append(
                 f"Dialogue: 0,{_ass_time(ev_start)},{_ass_time(ev_end)},Default,,0,0,0,,"
@@ -587,9 +624,7 @@ def subtitles_filter(srt_path, alignment=2, fontsize=16,
 
     # Font size scaling for ASS virtual resolution (PlayResY=288 default)
     # For vertical 1080x1920 video, we need larger text for readability
-    final_fontsize = int(_clamp_number(fontsize, 10, 200, 16) * 0.85)
-    if final_fontsize < 10:
-        final_fontsize = 10
+    final_fontsize = _burn_size(fontsize)
 
     safe_font_name = _sanitize_font_name(font_name)
     bg_opacity = _clamp_number(bg_opacity, 0.0, 1.0, 0.0)
@@ -610,7 +645,7 @@ def subtitles_filter(srt_path, alignment=2, fontsize=16,
         # Outline mode: text border/outline
         border_style = 1
         outline_colour = hex_to_ass_color(border_color, 1.0, fallback="000000")
-        outline_width = max(1, int(border_width))
+        outline_width = _outline_for(max(1, int(border_width)), final_fontsize)
 
     back_colour = hex_to_ass_color("#000000", 0.0)
 

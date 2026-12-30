@@ -4,15 +4,17 @@ The library is shared by everyone behind the team login (self-host only) and
 lives in PRODUCTS_DIR, outside the job output dir, so the job retention sweep
 never deletes it. A combined clip is derived on demand from the clip's
 CURRENT file, so later edits (hooks, captions, reframes) carry over instead of
-going stale. Two layouts:
+going stale. The layouts:
 
 * ``end``   - the clip, then the product video as a closing segment.
 * ``stack`` - the clip on the top half, the product on the bottom half, for
   the clip's duration (the product loops); the clip's audio only.
 * ``top``   - the same, with the product on the top half.
+* ``cover`` - the clip opens, then the product covers the whole picture to the
+  end while the clip's audio goes on (product_cover.py keeps its captions on top).
 
 A product with a written script gets it spoken over its ``end`` segment, with
-subtitles (product_voiceover.py); the stacked layouts keep the clip's voice.
+subtitles (product_voiceover.py); the other layouts keep the clip's voice.
 """
 import json
 import os
@@ -26,8 +28,9 @@ from ffmpeg_utils import (LOUDNORM_FILTER, QUALITY_FAST, blurred_backdrop, escap
 
 PRODUCTS_DIR = os.environ.get("PRODUCTS_DIR", "products")
 INDEX = "index.json"
-LAYOUTS = ("end", "stack", "top")
-STACKED = ("stack", "top")
+LAYOUTS = ("cover", "end", "stack", "top")
+CLIP_LONG = ("cover", "stack", "top")   # as long as the clip, with its audio only
+COVER_FROM = 1 / 3   # share of the clip shown before the product covers it
 MAX_NAME = 80
 MAX_SCRIPT = 600
 VO_BED = 0.25   # the product's own sound under its voice-over
@@ -169,14 +172,19 @@ def _loudnorm():
     return f",{LOUDNORM_FILTER}" if os.environ.get("AUDIO_NORMALIZE", "1").strip() != "0" else ""
 
 
-def _product_part(clip, product, vo):
-    """The product fitted on a blurred copy of itself: [pv] video, [pa2] audio."""
+def _fitted_product(clip, trim="", tail=""):
+    """[pv]: the product fitted on a blurred copy of itself at the clip's size."""
     w, h, fps = clip["width"], clip["height"], clip["fps"]
+    return (f"[1:v]{trim}split[pa][pb];[pa]{blurred_backdrop(w, h, 14)}[bg];"
+            f"[pb]scale={w}:{h}:force_original_aspect_ratio=decrease[fg];"
+            f"[bg][fg]overlay=(W-w)/2:(H-h)/2,setsar=1,fps={fps},format=yuv420p{tail}[pv];")
+
+
+def _product_part(clip, product, vo):
+    """The product segment of the ``end`` layout: [pv] video, [pa2] audio."""
     trim = f"trim=duration={vo['seconds']:.3f},setpts=PTS-STARTPTS," if vo else ""
     subs = f",subtitles=filename='{escape_filter_value(vo['subs'])}'" if vo else ""
-    video = (f"[1:v]{trim}split[pa][pb];[pa]{blurred_backdrop(w, h, 14)}[bg];"
-             f"[pb]scale={w}:{h}:force_original_aspect_ratio=decrease[fg];"
-             f"[bg][fg]overlay=(W-w)/2:(H-h)/2,setsar=1,fps={fps},format=yuv420p{subs}[pv];")
+    video = _fitted_product(clip, trim, subs)
     if not vo:
         return video + _audio_in(1, product, "pa2")
     bed = (f"[1:a]atrim=duration={vo['seconds']:.3f},asetpts=PTS-STARTPTS,aresample=48000,"
@@ -210,19 +218,36 @@ def _stack_graph(clip, product_on_top=False):
     )
 
 
+def cover_start(duration):
+    """Seconds of the clip shown before the product covers it."""
+    return round(duration * COVER_FROM, 3)
+
+
+def _cover_graph(clip, start):
+    """The clip, its picture replaced by the product from ``start`` seconds on."""
+    w, h, fps = clip["width"], clip["height"], clip["fps"]
+    return (
+        f"[0:v]scale={w}:{h},setsar=1,fps={fps},format=yuv420p[cv];"
+        + _fitted_product(clip, tail=f",setpts=PTS-STARTPTS+{start:.3f}/TB")
+        + f"[cv][pv]overlay=enable='gte(t,{start:.3f})'[v];"
+        + _audio_in(0, clip, "araw") + f"[araw]anull{_loudnorm()}[a]"
+    )
+
+
 def combined_name(clip_filename, product_id, layout, voice_tag=None):
     vo = f"vo{voice_tag}_" if voice_tag else ""
     return f"prod_{product_id}_{layout}_{vo}{os.path.basename(clip_filename)}"
 
 
-def _fresh(out_path, *inputs):
+def fresh(out_path, *inputs):
     return (os.path.exists(out_path) and os.path.getsize(out_path) > 0
-            and all(os.path.getmtime(out_path) >= os.path.getmtime(p) for p in inputs))
+            and all(os.path.exists(p) and os.path.getmtime(out_path) >= os.path.getmtime(p)
+                    for p in inputs))
 
 
 def _inputs(clip_path, src, layout, voiceover):
     """ffmpeg inputs: the clip, the product (looped when it must outlast something), the voice."""
-    loop = ["-stream_loop", "-1"] if layout in STACKED or voiceover else []
+    loop = ["-stream_loop", "-1"] if layout in CLIP_LONG or voiceover else []
     voice = ["-i", voiceover["audio"]] if voiceover else []
     return ["-i", clip_path, *loop, "-i", src, *voice]
 
@@ -237,19 +262,21 @@ def render(clip_path, product, layout, out_path, voiceover=None):
     src = video_path(product)
     if not os.path.exists(src):
         raise ProductError("The product video is missing from the library.")
-    if _fresh(out_path, clip_path, src):
+    if fresh(out_path, clip_path, src):
         return out_path
     clip, prod = probe(clip_path), probe(src)
     if not clip or not prod:
         raise ProductError("A video could not be read.")
-    stacked = layout in STACKED
-    voiceover = None if stacked else voiceover
-    if stacked:
+    clip_long = layout in CLIP_LONG
+    voiceover = None if clip_long else voiceover
+    if layout == "cover":
+        graph = _cover_graph(clip, cover_start(clip["duration"]))
+    elif clip_long:
         graph = _stack_graph(clip, layout == "top")
     else:
         graph = _end_graph(clip, prod, voiceover and {
             "seconds": max(prod["duration"], voiceover["seconds"] + 0.5), "subs": voiceover["subs"]})
-    duration = ["-t", f"{clip['duration']:.3f}"] if stacked else []
+    duration = ["-t", f"{clip['duration']:.3f}"] if clip_long else []
     tmp = out_path + ".part.mp4"
     cmd = (["ffmpeg", "-y", *_inputs(clip_path, src, layout, voiceover), "-filter_complex", graph,
             "-map", "[v]", "-map", "[a]", *duration, *video_encode_args(QUALITY_FAST),

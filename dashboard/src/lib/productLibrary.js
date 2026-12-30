@@ -2,10 +2,13 @@
 import { apiFetch } from './api';
 
 export const PRODUCT_LAYOUTS = [
+  { value: 'cover', label: 'over the clip' },
   { value: 'end', label: 'at the end' },
   { value: 'stack', label: 'below' },
   { value: 'top', label: 'above' },
 ];
+
+export const DEFAULT_LAYOUT = 'cover';
 
 export function errorText(e) {
   return e?.detail || e?.message || 'Something went wrong.';

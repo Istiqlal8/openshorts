@@ -37,6 +37,7 @@ const HIGHLIGHT_PRESETS = [
 ];
 
 const ANIMATION_OPTIONS = [
+    { value: 'smooth', label: 'Smooth' },
     { value: 'pop', label: 'Pop' },
     { value: 'word-highlight', label: 'Glow' },
     { value: 'karaoke', label: 'Box' },
@@ -46,20 +47,15 @@ const ANIMATION_OPTIONS = [
 // Preview animation -> the effect burned server-side, so what the modal
 // plays is what the clip gets. 'karaoke' in the preview is a box behind the
 // active word, which is the 'highlight' effect.
-const ANIMATION_TO_EFFECT = { pop: 'pop', 'word-highlight': 'glow', karaoke: 'highlight', none: 'none' };
-const EFFECT_TO_ANIMATION = { pop: 'pop', glow: 'word-highlight', highlight: 'karaoke', box: 'karaoke', none: 'none' };
+const ANIMATION_TO_EFFECT = { smooth: 'smooth', pop: 'pop', 'word-highlight': 'glow', karaoke: 'highlight', none: 'none' };
+const EFFECT_TO_ANIMATION = { smooth: 'smooth', pop: 'pop', glow: 'word-highlight', highlight: 'karaoke', box: 'karaoke', none: 'none' };
 
-// Font size in the units /api/subtitle takes. M is what every clip ships
-// with (subtitles.AUTO_CAPTION_STYLE font_size 44), so opening the modal and
-// applying never shrinks the captions.
-const SIZE_OPTIONS = [
-    { value: 34, label: 'S' },
-    { value: 44, label: 'M' },
-    { value: 56, label: 'L' },
-    { value: 70, label: 'XL' },
-];
+// Font size in the units /api/subtitle takes; every clip ships with 44
+// (subtitles.AUTO_CAPTION_STYLE), 8 is subtitles.MIN_FONT_SIZE.
+const SIZE_MIN = 8;
+const SIZE_MAX = 80;
 
-// Characters per line at size M, per font: Anton is condensed, Montserrat
+// Characters per line at size 44, per font: Anton is condensed, Montserrat
 // wide. Bigger text gets proportionally fewer, so a line still fits the 9:16
 // frame instead of wrapping into a wall of text.
 const LINE_CHARS = { Anton: 16, 'Montserrat ExtraBold': 9, Impact: 16 };
@@ -81,6 +77,8 @@ const POSITION_OPTIONS = [
 const CAPTION_PRESETS = [
     // What every clip ships with (subtitles.AUTO_CAPTION_STYLE).
     { id: 'default', label: 'Default',  style: 'karaoke', effect: 'pop',       highlightColor: '#FFE500', baseOpacity: 1.0, uppercase: true,  fontName: 'Anton', borderWidth: 4, fontSize: 44 },
+    // Small white phrases whose words fade in as they are spoken (CapCut).
+    { id: 'smooth',  label: 'Smooth',   style: 'karaoke', effect: 'smooth',    highlightColor: '#FFFFFF', baseOpacity: 1.0, uppercase: false, fontName: 'Montserrat ExtraBold', borderWidth: 2, reveal: true, fontSize: 12 },
     // Trending short-form looks (2026): word-by-word build-up, a box behind
     // the active word, one big word at a time, and the clean shadow-only look.
     { id: 'hormozi', label: 'Hormozi',  style: 'karaoke', effect: 'pop',       highlightColor: '#FFE500', baseOpacity: 1.0, uppercase: true,  fontName: 'Montserrat ExtraBold', borderWidth: 4, shadow: 2, reveal: true, fontSize: 44 },
@@ -163,8 +161,9 @@ export default function SubtitleModal({ isOpen, onClose, onGenerate, onApplyAll,
     };
 
     const maxChars = lineBudget(fontName, fontSize, oneWord);
-    // Same block duration as the auto captions (AUTO_CAPTION_STYLE).
-    const maxDuration = 1.4;
+    // Same block duration as the auto captions (AUTO_CAPTION_STYLE), or the
+    // whole phrases of the "smooth" preset.
+    const maxDuration = effect === 'smooth' ? 2.6 : 1.4;
 
     // Remotion preview state
     const [captions, setCaptions] = useState([]);
@@ -370,12 +369,18 @@ export default function SubtitleModal({ isOpen, onClose, onGenerate, onApplyAll,
 
                         {/* Size */}
                         <div>
-                            <p className="eyebrow mb-2">Size</p>
-                            <SegmentedControl
-                                options={SIZE_OPTIONS}
+                            <div className="flex justify-between mb-2">
+                                <p className="eyebrow">Size</p>
+                                <span className="readout">{fontSize}</span>
+                            </div>
+                            <input
+                                type="range"
+                                min={SIZE_MIN}
+                                max={SIZE_MAX}
                                 value={fontSize}
-                                onChange={setFontSize}
-                                size="sm"
+                                onChange={(e) => setFontSize(parseInt(e.target.value))}
+                                className="w-full accent-[var(--color-accent)]"
+                                aria-label="Size"
                             />
                         </div>
 
