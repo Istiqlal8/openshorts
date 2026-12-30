@@ -7,6 +7,7 @@ from ffmpeg_utils import (video_encode_args, escape_filter_value, QUALITY,
                           METADATA_SCRUB, finished_before_crash)
 import caption_motion
 import gpu_decode
+import safe_zone
 
 
 _STDIO_CONFIGURED = False
@@ -226,12 +227,16 @@ def generate_srt(transcript, clip_start, clip_end, output_path, max_chars=20, ma
     return True
 
 
-# Vertical margin for burned captions, in PlayResY=288 units (so ~15% of the
-# frame height). The old hardcoded 25 (8.7%) put captions underneath TikTok's
-# and Reels' own bottom UI — the caption/username block and the music ticker —
-# where they were partly covered on the platform even though the exported file
-# looked fine.
-SAFE_MARGIN_V = 43
+# Margins for burned captions in libass units (PlayRes 384x288, its default
+# width for that height). The platform draws its own interface over the clip:
+# see safe_zone. Captions at the top only have the tabs to clear.
+SAFE_MARGIN_V = round(288 * safe_zone.BOTTOM)
+SAFE_MARGIN_H = round(384 * safe_zone.SIDE)
+TOP_MARGIN_V = 43
+
+
+def _margin_v(alignment):
+    return TOP_MARGIN_V if str(alignment).lower() == "top" else SAFE_MARGIN_V
 
 
 # The caption look applied automatically to every generated clip. Chosen by
@@ -253,7 +258,7 @@ AUTO_CAPTION_STYLE = {
     "effect": "pop",
     "base_opacity": 1.0,
     "uppercase": True,
-    "max_chars": 16,
+    "max_chars": 12,
     "max_duration": 1.4,
 }
 
@@ -268,18 +273,18 @@ _PRESET_BASE = {"style": "karaoke", "font_color": "#FFFFFF", "bg_opacity": 0.0,
 CAPTION_PRESETS = {
     "default": {**_PRESET_BASE, "font_name": "Anton", "font_size": 44,
                 "highlight_color": "#FFE500", "border_width": 4, "effect": "pop",
-                "uppercase": True, "max_chars": 16},
+                "uppercase": True, "max_chars": 12},
     # Words appear as they are spoken, yellow active word, shadow.
     "hormozi": {**_PRESET_BASE, "font_name": "Montserrat ExtraBold", "font_size": 44,
                 "highlight_color": "#FFE500", "border_width": 4, "shadow": 2,
-                "effect": "pop", "uppercase": True, "reveal": True, "max_chars": 9},
+                "effect": "pop", "uppercase": True, "reveal": True, "max_chars": 7},
     # Solid box behind the active word (CapCut / Submagic).
     "pill": {**_PRESET_BASE, "font_name": "Montserrat ExtraBold", "font_size": 44,
              "highlight_color": "#7C3AED", "border_width": 3, "effect": "highlight",
-             "uppercase": True, "max_chars": 9},
+             "uppercase": True, "max_chars": 7},
     "lime": {**_PRESET_BASE, "font_name": "Montserrat ExtraBold", "font_size": 44,
              "highlight_color": "#A3FF12", "border_width": 3, "effect": "highlight",
-             "uppercase": True, "max_chars": 9},
+             "uppercase": True, "max_chars": 7},
     # One big word at a time.
     "oneword": {**_PRESET_BASE, "font_name": "Anton", "font_size": 70,
                 "highlight_color": "#FFFFFF", "border_width": 5, "effect": "pop",
@@ -288,11 +293,11 @@ CAPTION_PRESETS = {
     "clean": {**_PRESET_BASE, "font_name": "Montserrat ExtraBold", "font_size": 34,
               "highlight_color": "#FFFFFF", "border_width": 0, "shadow": 2,
               "effect": "none", "uppercase": False, "base_opacity": 0.7,
-              "max_chars": 12},
+              "max_chars": 9},
     # Small white phrases whose words fade in as they are spoken (CapCut).
     "smooth": {**_PRESET_BASE, "font_name": "Montserrat ExtraBold", "font_size": 12,
                "highlight_color": "#FFFFFF", "border_width": 2, "effect": "smooth",
-               "uppercase": False, "reveal": True, "max_chars": 33,
+               "uppercase": False, "reveal": True, "max_chars": 26,
                "max_duration": 2.6},
 }
 
@@ -310,15 +315,15 @@ def _outline_for(width, burn_size):
     return round(width * burn_size / 28, 2) if burn_size < 13 else width
 
 
-# Characters per line at font size 44, per font (Anton is condensed,
-# Montserrat wide). Mirrors lineBudget in SubtitleModal.jsx.
-_LINE_CHARS = {"Anton": 16, "Montserrat ExtraBold": 9, "Impact": 16}
+# Characters that fit between the side margins at font size 44, per font
+# (Anton is condensed, Montserrat wide). Mirrors lineBudget in SubtitleModal.jsx.
+_LINE_CHARS = {"Anton": 12, "Montserrat ExtraBold": 7, "Impact": 12}
 
 
 def line_budget(font_name, font_size):
     """max_chars that keeps one line inside the 9:16 frame at this size."""
     size = _clamp_number(font_size, MIN_FONT_SIZE, 200, 44)
-    return max(6, round(_LINE_CHARS.get(font_name, 14) * 44 / size))
+    return max(6, round(_LINE_CHARS.get(font_name, 11) * 44 / size))
 
 
 def _ass_time(seconds):
@@ -374,7 +379,7 @@ def generate_ass(transcript, clip_start, clip_end, output_path,
                  border_color="#000000", border_width=2,
                  highlight_color="#FFD700", bg_color="#000000", bg_opacity=0.0,
                  effect="none", base_opacity=1.0, uppercase=False,
-                 margin_v=SAFE_MARGIN_V, split_ranges=None,
+                 margin_v=None, split_ranges=None,
                  reveal=False, shadow=0):
     """
     Generates a karaoke-style ASS file: each block is shown like the SRT path,
@@ -401,6 +406,8 @@ def generate_ass(transcript, clip_start, clip_end, output_path,
                                   phrases=effect == "smooth")
     if not blocks:
         return False
+
+    margin_v = int(_clamp_number(margin_v, 0, 200, _margin_v(alignment)))
 
     # Match the SRT burn path: PlayResY 288 keeps font sizes consistent.
     final_fontsize = _burn_size(fontsize)
@@ -481,8 +488,29 @@ def generate_ass(transcript, clip_start, clip_end, output_path,
             f"Style: Active,{safe_font},{final_fontsize},"
             f"{hex_to_ass_color(on_box, 1.0)},{hex_to_ass_color(on_box, 1.0)},"
             f"{box_colour},{box_colour},1,0,0,0,100,100,0,0,3,{pad},0,"
-            f"{ass_alignment},10,10,{int(_clamp_number(margin_v, 0, 200, SAFE_MARGIN_V))},1\n"
+            f"{ass_alignment},{SAFE_MARGIN_H},{SAFE_MARGIN_H},{margin_v},1\n"
         )
+
+    def default_style(name, size):
+        return (f"Style: {name},{safe_font},{size},{primary_colour},{primary_colour},"
+                f"{outline_colour},{back_colour},1,0,0,0,100,100,0,0,{border_style},"
+                f"{outline_width},{shadow},{ass_alignment},{SAFE_MARGIN_H},{SAFE_MARGIN_H},"
+                f"{margin_v},1\n")
+
+    # libass never breaks a word, so one longer than a line would run under
+    # the platform's icons: those lines get a smaller style of their own.
+    budget = line_budget(font_name, fontsize)
+    sizes = {}
+
+    def style_for(block):
+        longest = max(len(w['word']) for w in block)
+        if longest <= budget:
+            return "Default"
+        size = max(6, int(final_fontsize * budget / longest))
+        sizes[f"Fit{size}"] = size
+        return f"Fit{size}"
+    block_styles = [style_for(block) for block in blocks]
+    fit_styles = "".join(default_style(n, s) for n, s in sizes.items())
 
     header = (
         "[Script Info]\n"
@@ -496,17 +524,15 @@ def generate_ass(transcript, clip_start, clip_end, output_path,
         "OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, "
         "ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, "
         "Alignment, MarginL, MarginR, MarginV, Encoding\n"
-        f"Style: Default,{safe_font},{final_fontsize},{primary_colour},{primary_colour},"
-        f"{outline_colour},{back_colour},1,0,0,0,100,100,0,0,{border_style},"
-        f"{outline_width},{shadow},{ass_alignment},10,10,{int(_clamp_number(margin_v, 0, 200, SAFE_MARGIN_V))},1\n"
-        f"{active_style}"
+        f"{default_style('Default', final_fontsize)}"
+        f"{fit_styles}{active_style}"
         "\n"
         "[Events]\n"
         "Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text\n"
     )
 
     events = []
-    for block in blocks:
+    for block, line_style in zip(blocks, block_styles):
         if effect == "smooth":
             texts = [_escape_ass_text(w['word']) for w in block]
             line = caption_motion.smooth_line(
@@ -515,7 +541,7 @@ def generate_ass(transcript, clip_start, clip_end, output_path,
                 (outline_colour[2:4], back_colour[2:4]))
             events.append(
                 f"Dialogue: 0,{_ass_time(block[0]['start'])},{_ass_time(block[-1]['end'])},"
-                f"Default,,0,0,0,,{seam_prefix(block[0]['start'])}{line}")
+                f"{line_style},,0,0,0,,{seam_prefix(block[0]['start'])}{line}")
             continue
         for i, word in enumerate(block):
             # Event runs until the next word starts (no flicker in gaps);
@@ -539,7 +565,7 @@ def generate_ass(transcript, clip_start, clip_end, output_path,
                     parts.append(f"{pop}{text}{{\\r}}" if pop else text)
 
             events.append(
-                f"Dialogue: 0,{_ass_time(ev_start)},{_ass_time(ev_end)},Default,,0,0,0,,"
+                f"Dialogue: 0,{_ass_time(ev_start)},{_ass_time(ev_end)},{line_style},,0,0,0,,"
                 f"{seam_prefix(ev_start)}{' '.join(parts)}"
             )
 
@@ -659,7 +685,9 @@ def subtitles_filter(srt_path, alignment=2, fontsize=16,
         f"BorderStyle={border_style},"
         f"Outline={outline_width},"
         f"Shadow=0,"
-        f"MarginV={SAFE_MARGIN_V},"
+        f"MarginV={_margin_v(alignment)},"
+        f"MarginL={SAFE_MARGIN_H},"
+        f"MarginR={SAFE_MARGIN_H},"
         f"Bold=1"
     )
 

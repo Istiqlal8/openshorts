@@ -73,7 +73,7 @@ class TestSeamCaptions:
         subtitles.generate_ass(_transcript([(" hi", 0.0, 0.5)]), 0.0, 1.0, str(out),
                                alignment="top", split_ranges=[(5, 6)])
         header = out.read_text(encoding="utf-8-sig")
-        assert ",8,10,10," in header  # Alignment 8 = top in the Style line
+        assert ",8,54,54," in header  # Alignment 8 = top in the Style line
 
 
 class TestCaptionerReadsSidecar:

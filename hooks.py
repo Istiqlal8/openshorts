@@ -10,6 +10,7 @@ from PIL import Image, ImageDraw, ImageFont, ImageFilter
 
 from ffmpeg_utils import video_encode_args, QUALITY, METADATA_SCRUB, finished_before_crash
 import gpu_decode
+import safe_zone
 
 
 def _truncate_bytes(text, max_bytes):
@@ -253,6 +254,10 @@ def _draw_pills(lines, font, emoji_font, font_size, box_fill, text_fill, output_
     return output_image_path, canvas_w, canvas_h
 
 
+# The text size comes from 90% of the frame, the box width before safe_zone.
+FONT_WIDTH = 0.9
+
+
 def create_hook_image(text, target_width, output_image_path="hook_overlay.png", font_scale=1.0, style="pill",
                       font=None):
     """
@@ -283,7 +288,7 @@ def create_hook_image(text, target_width, output_image_path="hook_overlay.png", 
     # (pill -> Montserrat, the rest -> Noto Serif, as they always rendered).
     default_font = "montserrat" if look.get("font") == PILL_FONT_PATH else "serif"
     font_path, size_factor = HOOK_FONTS.get(font or default_font, HOOK_FONTS[default_font])
-    base_font_size = int(target_width * size_factor)
+    base_font_size = int(target_width * FONT_WIDTH / safe_zone.WIDTH * size_factor)
     font_size = int(base_font_size * font_scale)
     
     try:
@@ -512,8 +517,8 @@ def add_hook_to_video(video_path, text, output_path, position="top", font_scale=
         video_height = 1920
         
     # 2. Generate Image
-    # Box check: Don't let it be wider than 90% of screen
-    target_box_width = int(video_width * 0.9)
+    # Box check: keep it off the platform's side icons
+    target_box_width = int(video_width * safe_zone.WIDTH)
     
     # Unique per invocation so parallel jobs can't overwrite each other's overlay.
     # The uuid alone guarantees that; the source name rides along only as a

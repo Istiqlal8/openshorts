@@ -20,7 +20,7 @@ def test_default_preset_is_what_clips_ship_with():
 
 
 def test_line_budget_shrinks_with_size_and_wide_fonts():
-    assert line_budget("Anton", 44) == 16
+    assert line_budget("Anton", 44) == 12
     assert line_budget("Anton", 70) < line_budget("Anton", 44) < line_budget("Anton", 34)
     assert line_budget("Montserrat ExtraBold", 44) < line_budget("Anton", 44)
 

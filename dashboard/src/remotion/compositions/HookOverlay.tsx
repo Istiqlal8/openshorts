@@ -151,7 +151,7 @@ const HookBox: React.FC<HookBoxProps> = ({ config, displayFrames }) => {
           style={{
             opacity: animOpacity,
             transform: `scale(${animScale}) translateY(${animTranslateY}px)`,
-            maxWidth: "90%",
+            maxWidth: "72%",
             textAlign: "center",
             lineHeight: 1.62,
           }}
@@ -192,7 +192,7 @@ const HookBox: React.FC<HookBoxProps> = ({ config, displayFrames }) => {
         style={{
           opacity: animOpacity,
           transform: `scale(${animScale}) translateY(${animTranslateY}px)`,
-          maxWidth: "90%",
+          maxWidth: "72%",
           backgroundColor: look.box ?? "transparent",
           borderRadius: 20,
           padding: look.box ? `${25 * scale}px ${30 * scale}px` : 0,

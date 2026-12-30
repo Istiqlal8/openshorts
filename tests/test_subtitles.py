@@ -314,7 +314,7 @@ class TestAutoCaptionDefaults:
         assert s["highlight_color"].lower() != s["font_color"].lower()
 
     def test_captions_clear_the_platform_ui(self, tmp_path):
-        from subtitles import SAFE_MARGIN_V, generate_ass
+        from subtitles import SAFE_MARGIN_H, SAFE_MARGIN_V, generate_ass
         # PlayResY is 288, so the margin must be a meaningful share of it —
         # the old hardcoded 25 (8.7%) sat under TikTok's own bottom chrome.
         assert SAFE_MARGIN_V / 288 >= 0.12
@@ -323,14 +323,14 @@ class TestAutoCaptionDefaults:
         assert generate_ass(self._t(words), 0, 10, str(out)) is True
         style_line = [l for l in out.read_text(encoding="utf-8-sig").splitlines()
                       if l.startswith("Style: Default")][0]
-        assert f",10,10,{SAFE_MARGIN_V},1" in style_line
+        assert f",{SAFE_MARGIN_H},{SAFE_MARGIN_H},{SAFE_MARGIN_V},1" in style_line
 
     def test_margin_is_overridable(self, tmp_path):
         from subtitles import generate_ass
         out = tmp_path / "subs.ass"
         assert generate_ass(self._t([_w(" hola", 0.0, 0.5)]), 0, 10, str(out),
                             margin_v=90) is True
-        assert ",10,10,90,1" in out.read_text(encoding="utf-8-sig")
+        assert ",90,1" in out.read_text(encoding="utf-8-sig")
 
     @staticmethod
     def _t(words):
@@ -474,6 +474,11 @@ class TestSteadyLines:
         event = self._events(tmp_path, effect="smooth", highlight_color="#FFE500",
                              max_chars=40, max_duration=5)[0]
         assert "\\1c&H00E5FF&" in event and "\\alpha" not in event
+
+    def test_a_word_wider_than_the_safe_area_gets_a_smaller_style(self, tmp_path):
+        words = [_w(" pertanggungjawaban", 0.0, 0.5), _w(" itu", 0.5, 0.9)]
+        events = self._events(tmp_path, words, font_name="Anton", fontsize=44, max_chars=12)
+        assert [e.split(",")[3] for e in events] == ["Fit24", "Default"]
 
     def test_small_sizes_are_not_rounded_up(self, tmp_path):
         from subtitles import subtitles_filter

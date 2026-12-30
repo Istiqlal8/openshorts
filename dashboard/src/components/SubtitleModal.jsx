@@ -55,12 +55,12 @@ const EFFECT_TO_ANIMATION = { smooth: 'smooth', pop: 'pop', glow: 'word-highligh
 const SIZE_MIN = 8;
 const SIZE_MAX = 80;
 
-// Characters per line at size 44, per font: Anton is condensed, Montserrat
+// Characters that fit the platform-safe width at size 44, per font: Anton is condensed, Montserrat
 // wide. Bigger text gets proportionally fewer, so a line still fits the 9:16
 // frame instead of wrapping into a wall of text.
-const LINE_CHARS = { Anton: 16, 'Montserrat ExtraBold': 9, Impact: 16 };
+const LINE_CHARS = { Anton: 12, 'Montserrat ExtraBold': 7, Impact: 12 };
 const lineBudget = (fontName, fontSize, oneWord) =>
-    oneWord ? 1 : Math.max(6, Math.round((LINE_CHARS[fontName] || 14) * 44 / fontSize));
+    oneWord ? 1 : Math.max(6, Math.round((LINE_CHARS[fontName] || 11) * 44 / fontSize));
 
 // libass sizes text against PlayResY 288 (subtitles.generate_ass): one unit
 // there is ~3.85 CSS px in the 1080x1920 preview, measured on burned frames.

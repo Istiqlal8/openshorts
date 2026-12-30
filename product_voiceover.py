@@ -10,6 +10,7 @@ import subprocess
 
 import gemini_tts
 import product_videos
+import safe_zone
 
 WORDS_PER_LINE = 4
 FONT = "Montserrat ExtraBold"
@@ -67,7 +68,8 @@ def subtitles(script, total_seconds, width, height, out_path):
             "Format: Name, Fontname, Fontsize, PrimaryColour, OutlineColour, BackColour, Bold, "
             "BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV\n"
             f"Style: Default,{FONT},{size},&H00FFFFFF,&H00000000,&H64000000,1,1,"
-            f"{max(2, size // 12)},0,2,40,40,{int(height * 0.16)}\n\n"
+            f"{max(2, size // 12)},0,2,{int(width * safe_zone.SIDE)},{int(width * safe_zone.SIDE)},"
+            f"{int(height * safe_zone.BOTTOM)}\n\n"
             "[Events]\nFormat: Layer, Start, End, Style, Text\n")
     events, t = [], 0.0
     for line, weight in zip(lines, weights):

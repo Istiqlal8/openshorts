@@ -28,14 +28,14 @@ import threading
 
 # All heights are fractions of the frame height (0 = top edge).
 TOP_MARGIN = 0.06       # status bar / "Following | For you" tabs
-BOTTOM_UI = 0.80        # caption + username block of TikTok / Reels
+BOTTOM_UI = 0.77        # caption + username block of TikTok / Reels
 LEGACY_TOP = 0.20       # where position="top" has always drawn the hook
 
 # Caption bands, measured on burned prod clips (1080x1920, AUTO_CAPTION_STYLE:
-# Anton 44, MarginV 43 of PlayResY 288): bottom captions span ~0.75-0.83,
+# Anton 44, safe_zone.BOTTOM margin): bottom captions span ~0.67-0.75,
 # seam captions ~0.47-0.54. Padded so a two-line block or the pop scale-up
 # still clears the hook.
-BOTTOM_CAPTIONS = (0.70, 0.88)
+BOTTOM_CAPTIONS = (0.63, 0.80)
 SEAM_CAPTIONS = (0.42, 0.58)
 
 # Score units: share of a face covered. 0.05 means moving the hook the whole
