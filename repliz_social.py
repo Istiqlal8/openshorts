@@ -136,17 +136,19 @@ def claim(auth, email, account_id) -> None:
           json={"tags": [*account["tags"], owner_tag(email)]})
 
 
-def _accounts(auth) -> list:
-    """Every connected clipper account in the team's Repliz."""
+def _accounts(auth, connected_only=True) -> list:
+    """Every clipper account in the team's Repliz."""
+    status = {"status": "connected"} if connected_only else {}
     rows, page, pages = [], 1, 1
     while page <= pages:
         data = _call(auth, "GET", "/account", params={
-            "page": page, "limit": 100, "status": "connected",
+            "page": page, "limit": 100, **status,
             "types[]": list(PLATFORMS), "tags[]": TAG})
         rows += data.get("docs") or []
         pages = data.get("totalPages") or 1
         page += 1
-    return [a for a in rows if a.get("type") in PLATFORMS and a.get("isConnected") and _is_ours(a)]
+    return [a for a in rows if a.get("type") in PLATFORMS and _is_ours(a)
+            and (a.get("isConnected") or not connected_only)]
 
 
 def _name(account) -> str:
@@ -236,7 +238,8 @@ def publish(auth, email, profile, platforms, video_path, caption, youtube_title,
             "additionalInfo": options,
             "accountId": account["_id"], "scheduleAt": publish_at}
     made = _call(auth, "POST", "/schedule", json=body)
-    return {"request_id": PREFIX + made["scheduleId"], "status": "pending"}
+    return {"request_id": PREFIX + made["scheduleId"], "status": "pending",
+            "publish_at": publish_at}
 
 
 def status(auth, request_id) -> dict:

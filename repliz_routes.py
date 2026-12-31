@@ -1,15 +1,19 @@
 """/api/repliz: connect the team's Repliz account (self-host team login)."""
 import asyncio
 import os
+from typing import Literal
 
-from fastapi import APIRouter, HTTPException, Request
+from fastapi import APIRouter, HTTPException, Query, Request
 from pydantic import BaseModel, Field
 
+import clip_posts
 import member_keys
+import repliz_schedule
 import repliz_social
 import team_identity
 
 router = APIRouter()
+OUTPUT_DIR = "output"
 
 
 class Keys(BaseModel):
@@ -76,6 +80,25 @@ async def claim_account(account_id: str, request: Request):
     auth = _require_auth()
     await _ask(repliz_social.claim, auth, email, account_id)
     return {"connected": True, **await _ask(repliz_social.overview, auth, email)}
+
+
+@router.get("/api/repliz/schedule")
+async def schedule(request: Request, status: Literal["pending", "success", "error"] = "pending",
+                   page: int = Query(1, ge=1), limit: int = Query(20, ge=1, le=100)):
+    """The caller's own posts."""
+    email = _require_member(request)
+    auth = repliz_social.team_auth()
+    if not auth:
+        return {"posts": [], "page": 1, "pages": 1}
+    return await _ask(repliz_schedule.posts, auth, email, status, page, limit)
+
+
+@router.delete("/api/repliz/schedule/{post_id}")
+async def cancel_post(post_id: str, request: Request):
+    email = _require_member(request)
+    await _ask(repliz_schedule.cancel, _require_auth(), email, post_id)
+    await asyncio.to_thread(clip_posts.forget, OUTPUT_DIR, repliz_schedule.request_id(post_id))
+    return {"cancelled": True}
 
 
 @router.delete("/api/repliz")

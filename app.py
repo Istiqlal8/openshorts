@@ -32,6 +32,7 @@ from s3_uploader import upload_job_artifacts, list_all_clips, upload_actor_to_s3
 import zernio_social
 import product_cover
 import product_videos
+import clip_posts
 import job_cancel
 import member_keys
 import repliz_social
@@ -4189,7 +4190,9 @@ async def get_status(job_id: str, request: Request):
         "logs": _logs_view[0],
         # When each line arrived (epoch seconds, parallel to "logs"), or None.
         "log_times": _logs_view[1],
-        "result": clip_products.with_urls(_with_download_urls(job.get('result')), OUTPUT_DIR, job_id),
+        "result": clip_posts.with_posts(
+            clip_products.with_urls(_with_download_urls(job.get('result')), OUTPUT_DIR, job_id),
+            os.path.join(OUTPUT_DIR, job_id)),
         # Position in line and a rough wait while the job is still queued.
         "queue": queue_snapshot(job_id),
         # Set when only the first part of the source was clipped (quota wall
@@ -6602,9 +6605,13 @@ async def post_to_socials(req: SocialPostRequest, request: Request):
 
         if not BILLING_ENABLED:
             yt_title = youtube_title(req.title or clip.get('video_title_for_youtube_short', final_title))
-            return await _zernio(_publisher(request, upload_key, post_user), req.platforms,
+            sent = await _zernio(_publisher(request, upload_key, post_user), req.platforms,
                                  file_path, final_description, yt_title,
                                  req.scheduled_date, req.timezone)
+            if repliz_social.is_repliz(post_user):
+                clip_posts.record(os.path.join(OUTPUT_DIR, req.job_id), req.clip_index,
+                                  sent["request_id"], req.platforms[0], sent["publish_at"])
+            return sent
 
         # Prepare form data
         url = "https://api.upload-post.com/api/upload"

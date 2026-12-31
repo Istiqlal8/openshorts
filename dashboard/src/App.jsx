@@ -37,6 +37,7 @@ import AutopilotTab from './components/AutopilotTab';
 import BatchTab from './components/BatchTab';
 import TeamTab from './components/TeamTab';
 import ResultsTab from './components/ResultsTab';
+import ScheduleTab from './components/ScheduleTab';
 import ProductsTab from './components/ProductsTab';
 import ProfileMenu from './components/ProfileMenu';
 import Modal from './components/ui/Modal';
@@ -999,7 +1000,7 @@ function App() {
   // dropped so a reload does not keep forcing the tab.
   const [autopilotConnected, setAutopilotConnected] = useState(false);
   useEffect(() => {
-    const DEEP_LINK_TABS = ['autopilot', 'batch', 'results', 'products', 'team', 'history', 'settings', 'thumbnails', 'dashboard', 'saasshorts'];
+    const DEEP_LINK_TABS = ['autopilot', 'batch', 'results', 'schedule', 'products', 'team', 'history', 'settings', 'thumbnails', 'dashboard', 'saasshorts'];
     const apply = () => {
       const hash = window.location.hash || '';
       if (!hash.startsWith('#app?')) return;
@@ -1301,6 +1302,20 @@ function App() {
     handleProcessRef.current(pending.data);
   }, [billingEnabled, isSignedIn]);
 
+  // Which clips are already scheduled; edits made in the cards stay as they are.
+  const refreshPosts = async () => {
+    try {
+      const clips = (await pollJob(jobId)).result?.clips || [];
+      if (jobIdRef.current !== jobId) return;
+      setResults((r) => (r?.clips ? { ...r, clips: r.clips.map((c, i) => ({ ...c, posts: clips[i]?.posts })) } : r));
+    } catch { /* the badges stay as they were */ }
+  };
+
+  // Back on the clips after the Schedule tab: a post may be gone.
+  useEffect(() => {
+    if (activeTab === 'dashboard' && status === 'complete' && jobId && !billingEnabled) refreshPosts();
+  }, [activeTab, status, jobId, billingEnabled]);
+
   const handleCancelJob = async () => {
     if (!confirmCancel()) return;
     try {
@@ -1342,10 +1357,13 @@ function App() {
     // Self-host only: many links into the server queue at once.
     ...(!billingEnabled ? [{ id: 'batch', ord: '02', icon: Layers, label: 'Batch', short: 'batch' }] : []),
     ...(!billingEnabled ? [{ id: 'results', ord: '02', icon: History, label: 'Results', short: 'results' }] : []),
+    ...(!billingEnabled ? [{ id: 'schedule', ord: '02', icon: Calendar, label: 'Schedule', short: 'schedule', primary: true }] : []),
     ...(!billingEnabled ? [{ id: 'products', ord: '02', icon: Package, label: 'Products', short: 'products' }] : []),
     ...(!billingEnabled ? [{ id: 'team', ord: '07', icon: Users, label: 'Team', short: 'team' }] : []),
-    { id: 'saasshorts', ord: '03', icon: Sparkles, label: 'AI Shorts', short: 'ai shorts', byok: true, primary: true },
-    { id: 'ai-agent', ord: '04', icon: Bot, label: 'AI Agent', short: 'agent', byok: true },
+    ...(billingEnabled ? [
+      { id: 'saasshorts', ord: '03', icon: Sparkles, label: 'AI Shorts', short: 'ai shorts', byok: true, primary: true },
+      { id: 'ai-agent', ord: '04', icon: Bot, label: 'AI Agent', short: 'agent', byok: true },
+    ] : []),
     { id: 'ugc-gallery', ord: '05', icon: LayoutGrid, label: 'UGC Gallery', short: 'gallery', primary: true },
     { id: 'thumbnails', ord: '06', icon: Image, label: 'YouTube Studio', short: 'studio', primary: true },
     ...(billingEnabled && isSignedIn ? [{ id: 'history', ord: '07', icon: History, label: 'History', short: 'history' }] : []),
@@ -2049,6 +2067,14 @@ function App() {
             </div>
           )}
 
+          {activeTab === 'schedule' && (
+            <div className="h-full overflow-y-auto custom-scrollbar animate-fade">
+              <div className="max-w-6xl mx-auto p-4 sm:p-6 md:p-8">
+                <ScheduleTab />
+              </div>
+            </div>
+          )}
+
           {activeTab === 'products' && (
             <div className="h-full overflow-y-auto custom-scrollbar animate-fade">
               <div className="max-w-6xl mx-auto p-4 sm:p-6 md:p-8">
@@ -2453,6 +2479,7 @@ function App() {
                           onConnectSocials={isManaged ? handleConnectSocials : () => goToTab('settings')}
                           onPlay={(time) => handleClipPlay(time)}
                           onPause={handleClipPause}
+                          onPosted={refreshPosts}
                           onBulkSubtitle={handleBulkSubtitles}
                           clipCount={results.clips.length}
                           bulkProgress={bulkSub}
@@ -2544,7 +2571,7 @@ function App() {
 
       <ScheduleWeekModal
         isOpen={showScheduleWeek}
-        onClose={() => setShowScheduleWeek(false)}
+        onClose={() => { setShowScheduleWeek(false); refreshPosts(); }}
         clips={results?.clips || []}
         jobId={jobId}
         uploadPostKey={postKey}
