@@ -5,7 +5,7 @@ import GroqKeyInput from './components/GroqKeyInput';
 import VoiceSelect from './components/VoiceSelect';
 import { groqHeader } from './lib/groqKey';
 import { productFields } from './lib/productLibrary';
-import useMemberKeys from './lib/useMemberKeys';
+import useMemberKeys, { useGroqKey } from './lib/useMemberKeys';
 import MediaInput from './components/MediaInput';
 import McpConnectCard from './components/McpConnectCard';
 import ResultCard from './components/ResultCard';
@@ -286,7 +286,7 @@ const pollJob = async (jobId) => {
 
 function App() {
   // Cloud auth/billing session (inert when billing is disabled).
-  const { billingEnabled, isManaged, isSignedIn, me, plan, refreshMe, jobRetentionSeconds, localLlm, loading: authLoading } = useAuth();
+  const { billingEnabled, isManaged, isSignedIn, me, plan, refreshMe, jobRetentionSeconds, localLlm, groqRequired, loading: authLoading } = useAuth();
   const [showLogin, setShowLogin] = useState(false);
   const [showTopUp, setShowTopUp] = useState(false);
   // Free plan: "want the watermark off?" once per job, when the clips land.
@@ -933,7 +933,9 @@ function App() {
   // A self-hosted server running the moment picker on a local LLM
   // (LLM_BASE_URL) does not need a Gemini key for the core pipeline.
   const geminiOk = !!apiKey || !!localLlm;
-  const keysMissing = !billingEnabled && !geminiOk;
+  const groqKey = useGroqKey();
+  const missingKeys = billingEnabled ? '' : [!geminiOk && 'Gemini', groqRequired && !groqKey && 'Groq'].filter(Boolean).join(' & ');
+  const keysMissing = !!missingKeys;
   const needsPlan = billingEnabled && !isManaged;   // hosted, signed-out or no active plan/trial
 
   // Fresh sign-up: Clip Generator tutorial (AuthContext set os_show_clip_tutorial
@@ -1655,7 +1657,7 @@ function App() {
               >
                 <AlertTriangle size={12} />
                 <span className="hidden md:inline">
-                  Gemini API Key Missing
+                  {missingKeys} API key missing
                 </span>
                 <span className="md:hidden">keys missing</span>
               </button>
@@ -1671,7 +1673,7 @@ function App() {
               <div className="min-w-0">
                 <span className="font-medium text-ink">Required API key missing.</span>{' '}
                 <span className="text-muted">
-                  Set your Gemini API key to use OpenShorts.
+                  Set your {missingKeys} API key to use OpenShorts.
                 </span>
               </div>
             </div>
@@ -2520,7 +2522,7 @@ function App() {
         isOpen={showKeyModal}
         onClose={() => setShowKeyModal(false)}
         eyebrow="SETUP"
-        title="Gemini API Key Required"
+        title={`${missingKeys} API key required`}
         footer={
           <div className="flex gap-3">
             <button
@@ -2566,6 +2568,8 @@ function App() {
               </>
             )}
           </div>
+
+          {groqRequired && <GroqKeyInput />}
         </div>
       </Modal>
 

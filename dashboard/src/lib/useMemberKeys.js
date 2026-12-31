@@ -17,7 +17,7 @@ const save = (keys) => apiJson('/api/me/keys', {
   method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(keys),
 });
 
-function useGroqKey() {
+export function useGroqKey() {
   const [groq, setGroq] = useState(getGroqKey);
   useEffect(() => {
     const onChange = () => setGroq(getGroqKey());

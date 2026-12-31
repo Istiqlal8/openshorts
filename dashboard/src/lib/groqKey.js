@@ -1,4 +1,4 @@
-// A member's own Groq key (transcription). Blank = the server's key.
+// A member's own Groq key (transcription).
 // With the team login on, useMemberKeys keeps it in the member's account.
 const STORAGE = 'groq_key_v1';
 export const GROQ_EVENT = 'os:groq-key';

@@ -19,10 +19,10 @@ export default function GroqKeyInput() {
       </div>
       <div className="flex flex-col sm:flex-row gap-3">
         <input type="password" value={key} onChange={(e) => setKey(e.target.value)}
-          placeholder="server key" className="input-field sm:flex-1 font-mono" />
+          placeholder="gsk_..." className="input-field sm:flex-1 font-mono" />
         <button onClick={save} disabled={key.trim() === saved}
-          className={key.trim() === saved ? 'badge-ok px-4 cursor-default' : 'btn-primary'}>
-          {key.trim() === saved ? <><Check size={14} /> {saved ? 'Ready' : 'Server key'}</> : 'Save'}
+          className={saved && key.trim() === saved ? 'badge-ok px-4 cursor-default' : 'btn-primary'}>
+          {saved && key.trim() === saved ? <><Check size={14} /> Ready</> : 'Save'}
         </button>
       </div>
       <p className="mt-3 text-xs text-muted">

@@ -41,7 +41,12 @@ async function submitLink(url, { autoHook, clips, product }) {
       ...productFields(product),
     }),
   });
-  if (!res.ok) throw new Error((await res.text()).slice(0, 200));
+  if (!res.ok) {
+    const text = await res.text();
+    let detail = text;
+    try { detail = JSON.parse(text).detail || text; } catch { /* not JSON */ }
+    throw new Error(String(detail).slice(0, 200));
+  }
   return (await res.json()).job_id;
 }
 

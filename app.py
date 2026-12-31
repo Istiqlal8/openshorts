@@ -3370,6 +3370,7 @@ async def get_config():
         # Self-host only: tells the dashboard the Gemini key is optional
         # because the moment picker runs on an OpenAI-compatible server.
         "localLlm": None if BILLING_ENABLED else llm_backend.describe(),
+        "groqRequired": groq_key.required(BILLING_ENABLED),
         # MEDIA_UPLOAD sends TikTok posts to the creator's inbox as drafts.
         "tiktokDraft": TIKTOK_POST_MODE == "MEDIA_UPLOAD",
     }
@@ -3742,6 +3743,8 @@ async def process_endpoint(
         # the frame-based stages degrade on their own (layout_picker returns
         # "none", silent videos fail with a message that says why).
         raise gemini_missing_error()
+    if not member_groq_key and groq_key.required(BILLING_ENABLED):
+        raise HTTPException(status_code=400, detail="Add your Groq API key in Settings first.")
 
     ack_flag = str(acknowledged).lower() in ("1", "true", "yes")
     force_low = str(force_low_quality).lower() in ("1", "true", "yes")
