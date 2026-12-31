@@ -8,6 +8,8 @@ import json
 import os
 import time
 
+import job_cancel
+
 STAMP = ".member.json"
 
 
@@ -42,7 +44,7 @@ def list_for(output_dir, email):
     found = []
     for job_id in names:
         meta = _read(os.path.join(output_dir, job_id, STAMP))
-        if meta and meta.get("email") == email:
+        if meta and meta.get("email") == email and not job_cancel.requested(os.path.join(output_dir, job_id)):
             found.append({"job_id": job_id, "source": meta.get("source"),
                           "created_at": meta.get("created_at")})
     return sorted(found, key=lambda j: j["created_at"] or 0, reverse=True)
@@ -66,7 +68,7 @@ def list_all(output_dir):
     found = []
     for job_id in names:
         job_dir = os.path.join(output_dir, job_id)
-        if not os.path.isdir(job_dir):
+        if not os.path.isdir(job_dir) or job_cancel.requested(job_dir):
             continue
         meta = _read(os.path.join(job_dir, STAMP)) or {}
         title = _title(job_dir)

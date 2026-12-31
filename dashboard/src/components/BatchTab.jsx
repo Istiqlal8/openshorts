@@ -5,6 +5,7 @@ import { groqHeader } from '../lib/groqKey';
 import ProductChoice from './ProductChoice';
 import { productFields } from '../lib/productLibrary';
 import { downloadZip } from '../lib/downloadZip';
+import { cancelJob, confirmCancel } from '../lib/cancelJob';
 
 // Batch: paste many links, each becomes its own job in the server queue
 // (MAX_CONCURRENT_JOBS decides how many run at once; the rest wait in order).
@@ -12,7 +13,8 @@ import { downloadZip } from '../lib/downloadZip';
 // so it follows the person to any laptop. Only links still being sent, or that
 // failed to send, live in this tab.
 const POLL_MS = 10000;
-const FINAL = ['completed', 'failed', 'error'];
+const FINAL = ['completed', 'failed', 'error', 'cancelled'];
+const isRunning = (item) => !!item.jobId && !FINAL.includes(item.status) && !item.error;
 
 function parseLinks(text, known = []) {
   const seen = new Set(known);
@@ -77,15 +79,22 @@ function StatusLabel({ item }) {
   return <span className="text-ink2 flex items-center gap-1"><Loader2 size={13} className="animate-spin" /> processing</span>;
 }
 
-function BatchRow({ item, onOpen, onRemove }) {
+function BatchRow({ item, onOpen, onRemove, onCancel }) {
   const [zipping, setZipping] = useState(false);
+  const [cancelling, setCancelling] = useState(false);
+  const cancel = async () => {
+    if (!confirmCancel()) return;
+    setCancelling(true);
+    await onCancel([item.jobId]);
+    setCancelling(false);
+  };
   const zip = async () => {
     setZipping(true);
     try { await downloadZip(item.jobId); } catch (e) { alert(`Download failed: ${e.message}`); }
     setZipping(false);
   };
   const done = item.status === 'completed';
-  const running = item.jobId && !FINAL.includes(item.status) && !item.error;
+  const running = isRunning(item);
   return (
     <li className="card p-3 flex flex-col sm:flex-row sm:items-center gap-2 sm:gap-4">
       <div className="min-w-0 flex-1">
@@ -103,6 +112,11 @@ function BatchRow({ item, onOpen, onRemove }) {
               <FolderOpen size={14} /> open
             </button>
           </>
+        )}
+        {running && (
+          <button onClick={cancel} disabled={cancelling} className="btn-ghost px-3 py-1.5 text-xs">
+            {cancelling ? <Loader2 size={14} className="animate-spin" /> : <X size={14} />} cancel
+          </button>
         )}
         {item.error && !item.jobId && (
           <button onClick={() => onRemove(item.url)} className="btn-ghost px-2 py-1.5 text-xs" title="Remove">
@@ -149,8 +163,19 @@ function useBatchJobs() {
     }
     await refresh();
   };
+  const cancel = async (ids) => {
+    try {
+      for (const id of ids) {
+        // One that ended meanwhile (409) must not stop the rest.
+        await cancelJob(id).catch((e) => { if (![404, 409].includes(e?.status)) throw e; });
+      }
+    } catch (e) {
+      alert(e?.detail || 'Could not cancel. Try again.');
+    }
+    await refresh();
+  };
   const remove = (url) => setPending((p) => p.filter((i) => i.url !== url));
-  return { items: [...pending, ...jobs], loadError, submit, remove };
+  return { items: [...pending, ...jobs], loadError, submit, remove, cancel };
 }
 
 function BatchForm({ knownUrls, onSubmit }) {
@@ -201,7 +226,8 @@ function BatchForm({ knownUrls, onSubmit }) {
 }
 
 export default function BatchTab({ onOpenJob }) {
-  const { items, loadError, submit, remove } = useBatchJobs();
+  const { items, loadError, submit, remove, cancel } = useBatchJobs();
+  const runningIds = items.filter(isRunning).map((i) => i.jobId);
   const activeUrls = items.filter((i) => !FINAL.includes(i.status) && !i.error).map((i) => i.url);
   return (
     <div className="max-w-3xl mx-auto">
@@ -211,9 +237,16 @@ export default function BatchTab({ onOpenJob }) {
       {loadError && <p className="text-danger text-sm mt-4">{loadError}</p>}
       {items.length > 0 && (
         <div className="mt-8">
-          <p className="readout mb-3">{items.length} jobs</p>
+          <div className="flex items-center justify-between gap-3 mb-3">
+            <p className="readout">{items.length} jobs</p>
+            {runningIds.length > 1 && (
+              <button onClick={() => confirmCancel(runningIds.length) && cancel(runningIds)} className="btn-ghost px-3 py-1.5 text-xs">
+                <X size={14} /> cancel all
+              </button>
+            )}
+          </div>
           <ul className="space-y-2">
-            {items.map((item) => <BatchRow key={item.jobId || item.url} item={item} onOpen={onOpenJob} onRemove={remove} />)}
+            {items.map((item) => <BatchRow key={item.jobId || item.url} item={item} onOpen={onOpenJob} onRemove={remove} onCancel={cancel} />)}
           </ul>
         </div>
       )}

@@ -32,6 +32,7 @@ from s3_uploader import upload_job_artifacts, list_all_clips, upload_actor_to_s3
 import zernio_social
 import product_cover
 import product_videos
+import job_cancel
 import member_keys
 import repliz_social
 import gemini_tts
@@ -1749,6 +1750,9 @@ def _resume_interrupted_jobs() -> set:
             continue  # already ours (queued, running or recovered)
         if _manifest_busy_elsewhere(m):
             continue  # the other instance is on it; we take over if it goes stale
+        if job_cancel.requested(job_path):
+            job_cancel.delete_files(job_path, UPLOAD_DIR, job_id)
+            continue
 
         attempts = int(m.get("attempts", 0)) + 1
         user_id = m.get("user_id")
@@ -2038,6 +2042,20 @@ async def cleanup_jobs():
         except Exception as e:
             print(f"⚠️ Cleanup error: {e}")
 
+def _is_cancelled(job_id):
+    return (jobs.get(job_id) or {}).get('status') == 'cancelled'
+
+
+async def _finish_cancelled(job_id):
+    """Close a cancelled job that nothing is running any more."""
+    job = jobs.get(job_id)
+    if job:
+        job.update(status='cancelled', result=None)
+    await asyncio.to_thread(job_cancel.delete_files, os.path.join(OUTPUT_DIR, job_id),
+                            UPLOAD_DIR, job_id)
+    print(f"🛑 Job {job_id} cancelled.")
+
+
 async def process_queue():
     """Background worker to process jobs from the queue with concurrency limit."""
     print(f"🚀 Job Queue Worker started with {MAX_CONCURRENT_JOBS} concurrent slots.")
@@ -2049,6 +2067,9 @@ async def process_queue():
             if _draining:
                 # Leave it on disk for the next instance (manifest, no heartbeat).
                 print(f"⏸️ Draining — leaving {job_id} for the next instance.")
+                job_queue.task_done()
+                continue
+            if _is_cancelled(job_id):
                 job_queue.task_done()
                 continue
 
@@ -2068,6 +2089,10 @@ async def process_queue():
                 concurrency_semaphore.release()
                 job_queue.task_done()
                 print(f"⏸️ Draining — leaving {job_id} for the next instance.")
+                continue
+            if _is_cancelled(job_id):  # while it waited for the slot
+                concurrency_semaphore.release()
+                job_queue.task_done()
                 continue
             print(f"🔄 Acquired slot for job: {job_id}")
             _running_jobs.add(job_id)
@@ -2150,6 +2175,12 @@ async def run_job_wrapper(job_id):
     except Exception as e:
          print(f"❌ Job wrapper error {job_id}: {e}")
     finally:
+        if not interrupted and job_cancel.requested(os.path.join(OUTPUT_DIR, job_id)):
+            await _finish_cancelled(job_id)
+            _running_jobs.discard(job_id)
+            concurrency_semaphore.release()
+            job_queue.task_done()
+            return
         if interrupted or (_stopping and job and job.get('status') != 'completed'):
             _running_jobs.discard(job_id)
             concurrency_semaphore.release()
@@ -3131,6 +3162,11 @@ def _lower_priority():
         os.nice(n)
 
 
+def _job_preexec():
+    os.setpgrp()  # its own group, so a cancel reaches its ffmpeg too
+    _lower_priority()
+
+
 def _job_encode_env(env):
     """Job env plus the NVENC encode cap that bin/ffmpeg enforces.
 
@@ -3179,7 +3215,7 @@ async def run_job(job_id, job_data):
             stderr=subprocess.STDOUT, # Merge stderr to stdout
             env=env,
             cwd=os.getcwd(),
-            preexec_fn=_lower_priority,
+            preexec_fn=_job_preexec,
         )
         
         # We need to capture logs in a thread because Popen isn't async
@@ -3201,6 +3237,8 @@ async def run_job(job_id, job_data):
                 except Exception:
                     pass
                 raise
+            if job_cancel.requested(output_dir):
+                job_cancel.kill(process)
             if time.time() - last_heartbeat >= HEARTBEAT_EVERY:
                 _touch_manifest(job_id)
                 last_heartbeat = time.time()
@@ -4158,6 +4196,24 @@ async def get_status(job_id: str, request: Request):
         # offer), so the dashboard can say so next to the clips.
         "partial": job.get('partial'),
     }
+
+
+@app.post("/api/jobs/{job_id}/cancel")
+async def cancel_job(job_id: str, request: Request):
+    """Stop a queued or running job and delete its files. Self-host only."""
+    job = None if BILLING_ENABLED else _job_record(job_id)
+    job_dir = os.path.join(OUTPUT_DIR, job_id)
+    if job is None or (team_identity.enabled()
+                       and team_jobs.owner(job_dir) != team_identity.member_email(request)):
+        raise HTTPException(status_code=404, detail="Job not found")
+    status = _presented_status(job_id, job)
+    if status not in ('queued', 'processing'):
+        raise HTTPException(status_code=409, detail="This job has already ended.")
+    job_cancel.request(job_dir)
+    # A running job is closed by whoever runs it (run_job_wrapper).
+    if status == 'queued' and job_id in jobs and job_id not in _running_jobs:
+        await _finish_cancelled(job_id)
+    return {"status": "cancelled"}
 
 
 def _locate_source(job_id: str):
@@ -6452,6 +6508,8 @@ async def _combine_job_products(job_id, env):
     owner = team_jobs.owner(os.path.join(OUTPUT_DIR, job_id))
     voice = {"api_key": env.get("GEMINI_API_KEY"), "voice": tts_voice.for_member(owner)}
     for n, i in enumerate(chosen, 1):
+        if job_cancel.requested(os.path.join(OUTPUT_DIR, job_id)):
+            return
         job['logs'].append(f"📦 Adding the product to clip {n} of {len(chosen)}")
         render = asyncio.ensure_future(
             asyncio.to_thread(_clip_product_file, job_id, i, clips[i], voice))

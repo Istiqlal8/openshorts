@@ -15,6 +15,7 @@ import ThumbnailStudio from './components/ThumbnailStudio';
 import SaaShortsTab from './components/SaaShortsTab';
 import UGCGallery from './components/UGCGallery';
 import ScheduleWeekModal from './components/ScheduleWeekModal';
+import { cancelJob, confirmCancel } from './lib/cancelJob';
 import ReplizConnect from './components/ReplizConnect';
 import { NETWORKS } from './lib/networks';
 import ClipEditor from './components/ClipEditor';
@@ -857,6 +858,7 @@ function App() {
       interval = setInterval(async () => {
         try {
           const data = await pollJob(jobId);
+          if (jobIdRef.current !== jobId) return; // cancelled or reset meanwhile
           console.log("Job status:", data);
 
           // Update results if available (real-time)
@@ -1298,6 +1300,16 @@ function App() {
     track('JobResumedAfterSignin', { props: { type: pending.data?.type || 'unknown' } });
     handleProcessRef.current(pending.data);
   }, [billingEnabled, isSignedIn]);
+
+  const handleCancelJob = async () => {
+    if (!confirmCancel()) return;
+    try {
+      await cancelJob(jobId);
+      handleReset();
+    } catch (e) {
+      alert(e?.detail || 'Could not cancel. Try again.');
+    }
+  };
 
   const handleReset = () => {
     // Flush any pending edit-state sync before dropping the project: the clips
@@ -2137,6 +2149,11 @@ function App() {
                     <Activity className={`text-brass ${status === 'processing' ? 'animate-pulse' : ''}`} size={18} />
                     Live Analysis
                   </h2>
+                  {status === 'processing' && jobId && !billingEnabled && (
+                    <button onClick={handleCancelJob} className="btn-ghost px-3 py-1.5 text-xs ml-auto">
+                      <X size={14} /> cancel
+                    </button>
+                  )}
                   <span className={status === 'processing' ? 'badge-brass' :
                     status === 'complete' ? 'badge-ok' :
                       'badge-danger'
