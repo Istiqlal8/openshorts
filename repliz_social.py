@@ -1,11 +1,13 @@
 """Social posting through Repliz (https://repliz.com), next to Zernio.
 
 One Repliz account serves the whole team: its keys are entered once in Settings
-(repliz_routes.py) and every connected account tagged ``clipper`` in Repliz shows up
+(repliz_routes.py). Each connected account belongs to the member whose tag it
+carries (``owner_tag``): only that member sees it and can post to it. It shows up
 as a profile named ``repliz:<account id>``, or ``repliz:<account id>.<board id>``
 for each board of a Pinterest account. Blocking (httpx sync client):
 call the public functions through ``asyncio.to_thread`` from a request handler.
 """
+import hashlib
 import os
 from datetime import datetime, timedelta, timezone as tz
 from zoneinfo import ZoneInfo
@@ -86,12 +88,56 @@ def _message(resp) -> str:
         return f"error {resp.status_code}"
 
 
+def owner_tag(email) -> str:
+    """The Repliz tag of a member's accounts. A hash: Repliz caps tags at 30
+    characters, and the address stays out of the shared workspace."""
+    return f"{TAG}-{hashlib.sha256(email.strip().lower().encode()).hexdigest()[:12]}"
+
+
+def _tags(account) -> list:
+    return [str(t).strip().lower() for t in account.get("tags") or []]
+
+
 def _is_ours(account) -> bool:
-    return TAG in [str(t).strip().lower() for t in account.get("tags") or []]
+    return TAG in _tags(account)
 
 
-def profiles(auth) -> list:
-    """Connected accounts in the shape the dashboard's profile picker reads."""
+def _is_owned_by(account, email) -> bool:
+    return _is_ours(account) and owner_tag(email) in _tags(account)
+
+
+def _has_owner(account) -> bool:
+    return any(t.startswith(f"{TAG}-") for t in _tags(account))
+
+
+def profiles(auth, email) -> list:
+    """The member's connected accounts in the shape the profile picker reads."""
+    return [p for a in _accounts(auth) if _is_owned_by(a, email) for p in _profiles_of(auth, a)]
+
+
+def overview(auth, email) -> dict:
+    """The member's accounts, and those linked before accounts had an owner."""
+    rows = _accounts(auth)
+    return {"accounts": [p for a in rows if _is_owned_by(a, email) for p in _profiles_of(auth, a)],
+            "unassigned": [{"id": a["_id"], "label": _name(a), "platform": a["type"]}
+                           for a in rows if not _has_owner(a)]}
+
+
+def claim(auth, email, account_id) -> None:
+    """Give an account without an owner to this member."""
+    account = _call(auth, "GET", f"/account/{_id(account_id)}")
+    if not _is_ours(account):
+        raise ReplizError(404, "Unknown Repliz account or post.")
+    if _is_owned_by(account, email):
+        return
+    if _has_owner(account):
+        raise ReplizError(409, "That account already belongs to another member.")
+    _call(auth, "PUT", f"/account/{account['_id']}/tag",
+          json={"tags": [*account["tags"], owner_tag(email)]})
+
+
+def _accounts(auth) -> list:
+    """Every connected clipper account in the team's Repliz."""
     rows, page, pages = [], 1, 1
     while page <= pages:
         data = _call(auth, "GET", "/account", params={
@@ -100,12 +146,15 @@ def profiles(auth) -> list:
         rows += data.get("docs") or []
         pages = data.get("totalPages") or 1
         page += 1
-    ours = [a for a in rows if a.get("type") in PLATFORMS and a.get("isConnected") and _is_ours(a)]
-    return [p for a in ours for p in _profiles_of(auth, a)]
+    return [a for a in rows if a.get("type") in PLATFORMS and a.get("isConnected") and _is_ours(a)]
+
+
+def _name(account) -> str:
+    return account.get("name") or account.get("username") or account["_id"]
 
 
 def _profiles_of(auth, account) -> list:
-    name = account.get("name") or account.get("username") or account["_id"]
+    name = _name(account)
     profile = {"username": PREFIX + account["_id"], "label": name,
                "connected": [account["type"]], "via": "repliz"}
     if account["type"] != "pinterest":
@@ -118,11 +167,11 @@ def _boards(auth, account_id) -> list:
     return _call(auth, "GET", "/addon/pinterest/board", params={"accountId": account_id}).get("docs") or []
 
 
-def connect_url(auth) -> str:
+def connect_url(auth, email) -> str:
     """One-time Repliz page where someone picks a network and signs in to their
-    account, without a Repliz login; it arrives already tagged as ours."""
+    account, without a Repliz login; it arrives already tagged as this member's."""
     link = _call(auth, "POST", "/account/link", json={
-        "platforms": _LINKABLE, "limit": 20, "days": 1, "tags": [TAG]})
+        "platforms": _LINKABLE, "limit": 20, "days": 1, "tags": [TAG, owner_tag(email)]})
     return link["url"]
 
 
@@ -163,14 +212,15 @@ def _options(auth, account, board_id) -> dict:
     return info
 
 
-def publish(auth, profile, platforms, video_path, caption, youtube_title,
+def publish(auth, email, profile, platforms, video_path, caption, youtube_title,
             scheduled=None, timezone="UTC", thumbnail_path=None) -> dict:
     """Host the video and create the Repliz schedule (due now when not
-    scheduled). Same contract as ``zernio_social.publish``."""
+    scheduled), only on an account of ``email``. Otherwise the same contract as
+    ``zernio_social.publish``."""
     account_ref, _, board_id = profile.partition(".")
     account = _call(auth, "GET", f"/account/{_id(account_ref)}")
-    if not _is_ours(account):
-        raise ReplizError(403, f"'{account.get('name')}' is not tagged '{TAG}' in Repliz.")
+    if not _is_owned_by(account, email):
+        raise ReplizError(403, "That account is not yours. Pick one of your own accounts.")
     platform = account.get("type")
     if set(platforms) != {platform}:
         raise ReplizError(400, f"'{account.get('name')}' only posts to {platform}.")

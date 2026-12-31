@@ -30,7 +30,6 @@ export default function ResultsRow({ job, checked, onToggle, onOpen }) {
         <p className="text-sm text-ink truncate" title={job.source || job.title}>{job.title || job.source || job.job_id}</p>
         <div className="flex flex-wrap items-center gap-x-3 gap-y-0.5 text-xs mt-0.5">
           <StatusLabel job={job} />
-          <span className="text-muted truncate">{job.email || '—'}</span>
           <span className="readout">{fmtDate(job.created_at)}</span>
         </div>
       </div>

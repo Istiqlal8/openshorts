@@ -3,8 +3,8 @@ import { Share2, Check, Loader2, Plus } from 'lucide-react';
 import { apiJson } from '../lib/api';
 import { NETWORKS } from '../lib/networks';
 
-// The team's Repliz account. Connected once, its social accounts appear in
-// everyone's profile picker. Needs the team login (hidden without it).
+// The team's Repliz account, connected once. Each member links their own social
+// accounts to it and only sees and posts to those. Needs the team login (hidden without it).
 export default function ReplizConnect({ onChange }) {
   const [state, setState] = useState(null);
   const [accessKey, setAccessKey] = useState('');
@@ -29,18 +29,18 @@ export default function ReplizConnect({ onChange }) {
     apiJson('/api/repliz').then(setState).catch((e) => {
       // Connected but Repliz refused or is down: keep the card, say why.
       if (![401, 404, 409].includes(e.status)) {
-        setState({ connected: false, accounts: [] });
+        setState({ connected: false, accounts: [], unassigned: [] });
         setError(e.detail || 'Could not reach the server. Try again.');
       }
     });
   }, []);
   if (!state) return null;
 
-  const send = async (options) => {
+  const send = async (options, path = '/api/repliz') => {
     setBusy(true);
     setError('');
     try {
-      setState(await apiJson('/api/repliz', options));
+      setState(await apiJson(path, options));
       setAccessKey('');
       setSecretKey('');
       onChange?.();
@@ -75,6 +75,8 @@ export default function ReplizConnect({ onChange }) {
     }
   };
 
+  const claim = (id) => send({ method: 'POST' }, `/api/repliz/accounts/${id}/claim`);
+
   const disconnect = () => {
     if (window.confirm('Disconnect Repliz for the whole team?')) send({ method: 'DELETE' });
   };
@@ -89,7 +91,7 @@ export default function ReplizConnect({ onChange }) {
         {state.connected && <span className="badge-ok"><Check size={12} /> connected</span>}
       </div>
       {state.connected
-        ? <Accounts accounts={state.accounts} busy={busy} onAdd={addAccount} onDisconnect={disconnect} />
+        ? <Accounts state={state} busy={busy} onClaim={claim} onAdd={addAccount} onDisconnect={disconnect} />
         : (
           <form onSubmit={connect} className="space-y-3">
             <KeyField id="repliz-access" label="Access Key" value={accessKey} onChange={setAccessKey} />
@@ -114,7 +116,8 @@ function KeyField({ id, label, value, onChange }) {
   );
 }
 
-function Accounts({ accounts, busy, onAdd, onDisconnect }) {
+function Accounts({ state, busy, onClaim, onAdd, onDisconnect }) {
+  const { accounts, unassigned } = state;
   return (
     <>
       <ul className="border-y border-rule divide-y divide-rule mb-4">
@@ -126,6 +129,20 @@ function Accounts({ accounts, busy, onAdd, onDisconnect }) {
         ))}
         {accounts.length === 0 && <li className="py-2.5 text-sm text-muted">No accounts yet.</li>}
       </ul>
+      {unassigned.length > 0 && (
+        <>
+          <p className="readout mb-2">Unassigned</p>
+          <ul className="border-y border-rule divide-y divide-rule mb-4">
+            {unassigned.map((a) => (
+              <li key={a.id} className="flex items-center justify-between gap-3 py-2.5 text-sm text-ink">
+                <span className="truncate min-w-0">{a.label}</span>
+                <span className="readout ml-auto">{NETWORKS[a.platform]}</span>
+                <button onClick={() => onClaim(a.id)} disabled={busy} className="btn-ghost px-3 py-1.5 text-xs">Mine</button>
+              </li>
+            ))}
+          </ul>
+        </>
+      )}
       <div className="flex flex-wrap gap-2">
         <button onClick={onAdd} disabled={busy} className="btn-primary py-2 px-4 text-sm">
           <Plus size={14} /> Add account

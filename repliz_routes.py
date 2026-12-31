@@ -22,8 +22,17 @@ def _require_member(request):
         raise HTTPException(status_code=404, detail="Not found")
     if not (team_identity.enabled() and member_keys.enabled()):
         raise HTTPException(status_code=409, detail="Repliz needs the team login on this server.")
-    if not team_identity.member_email(request):
+    email = team_identity.member_email(request)
+    if not email:
         raise HTTPException(status_code=401, detail="Sign in through the team login first.")
+    return email
+
+
+def _require_auth():
+    auth = repliz_social.team_auth()
+    if not auth:
+        raise HTTPException(status_code=400, detail="Connect Repliz first.")
+    return auth
 
 
 async def _ask(fn, *args):
@@ -36,33 +45,41 @@ async def _ask(fn, *args):
 
 @router.get("/api/repliz")
 async def repliz_state(request: Request):
-    _require_member(request)
+    email = _require_member(request)
     auth = repliz_social.team_auth()
-    return {"connected": bool(auth), "accounts": await _ask(repliz_social.profiles, auth) if auth else []}
+    if not auth:
+        return {"connected": False, "accounts": [], "unassigned": []}
+    return {"connected": True, **await _ask(repliz_social.overview, auth, email)}
 
 
 @router.put("/api/repliz")
 async def connect_repliz(body: Keys, request: Request):
     """Store the keys only after Repliz accepted them."""
-    _require_member(request)
+    email = _require_member(request)
     auth = (body.access_key.strip(), body.secret_key.strip())
-    accounts = await _ask(repliz_social.profiles, auth)
+    state = await _ask(repliz_social.overview, auth, email)
     member_keys.put(repliz_social.TEAM, {"repliz_key": auth[0], "repliz_secret": auth[1]})
-    return {"connected": True, "accounts": accounts}
+    return {"connected": True, **state}
 
 
 @router.post("/api/repliz/link")
 async def link_account(request: Request):
-    """The page that adds a social account to the team's Repliz."""
-    _require_member(request)
-    auth = repliz_social.team_auth()
-    if not auth:
-        raise HTTPException(status_code=400, detail="Connect Repliz first.")
-    return {"url": await _ask(repliz_social.connect_url, auth)}
+    """The page where the caller adds a social account of their own."""
+    email = _require_member(request)
+    return {"url": await _ask(repliz_social.connect_url, _require_auth(), email)}
+
+
+@router.post("/api/repliz/accounts/{account_id}/claim")
+async def claim_account(account_id: str, request: Request):
+    """Take an account that was linked before accounts had an owner."""
+    email = _require_member(request)
+    auth = _require_auth()
+    await _ask(repliz_social.claim, auth, email, account_id)
+    return {"connected": True, **await _ask(repliz_social.overview, auth, email)}
 
 
 @router.delete("/api/repliz")
 async def disconnect_repliz(request: Request):
     _require_member(request)
     member_keys.put(repliz_social.TEAM, {"repliz_key": "", "repliz_secret": ""})
-    return {"connected": False, "accounts": []}
+    return {"connected": False, "accounts": [], "unassigned": []}

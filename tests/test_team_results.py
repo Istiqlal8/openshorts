@@ -1,4 +1,4 @@
-"""/api/team/results: every team job, searchable and paged."""
+"""/api/team/results: the member's own jobs, searchable and paged."""
 import json
 
 import pytest
@@ -48,18 +48,29 @@ def test_list_all_keeps_unstamped_jobs_that_made_clips(output):
     assert [(j["job_id"], j["title"]) for j in team_jobs.list_all(str(output))] == [("old", "Talk")]
 
 
-def test_search_matches_title_source_or_member(output):
+def test_search_matches_title_or_source(output):
     _job(output, "a", "ani@x.com", "https://y/1", title="Resep Rendang", created_at=1)
     _job(output, "b", "budi@x.com", "https://y/2", title="Kajian", created_at=2)
     body = _client().get("/api/team/results", params={"q": "rendang"}).json()
     assert [j["job_id"] for j in body["jobs"]] == ["a"]
 
 
-def test_member_filter_and_member_list(output):
+@pytest.mark.parametrize("params", [{}, {"q": "budi"}, {"member": "budi@x.com"}])
+def test_member_never_gets_another_members_jobs(output, monkeypatch, params):
     _job(output, "a", "ani@x.com", "u1", created_at=1)
-    _job(output, "b", "budi@x.com", "u2", created_at=2)
-    body = _client().get("/api/team/results", params={"member": "budi@x.com"}).json()
-    assert ([j["job_id"] for j in body["jobs"]], body["members"]) == (["b"], ["ani@x.com", "budi@x.com"])
+    _job(output, "b", "budi@x.com", "budi", created_at=2)
+    _job(output, "old", title="budi")
+    monkeypatch.setattr(team_results.team_identity, "enabled", lambda: True)
+    monkeypatch.setattr(team_results.team_identity, "member_email", lambda req: "ani@x.com")
+    jobs = _client().get("/api/team/results", params=params).json()["jobs"]
+    assert {j["job_id"] for j in jobs} <= {"a"}
+
+
+def test_member_gets_their_own_jobs(output, monkeypatch):
+    _job(output, "a", "ani@x.com", "u1", created_at=1)
+    monkeypatch.setattr(team_results.team_identity, "enabled", lambda: True)
+    monkeypatch.setattr(team_results.team_identity, "member_email", lambda req: "ani@x.com")
+    assert _client().get("/api/team/results", params={"ids_only": True}).json()["ids"] == ["a"]
 
 
 def test_pages_report_the_full_total(output):

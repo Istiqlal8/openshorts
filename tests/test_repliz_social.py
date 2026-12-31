@@ -13,10 +13,14 @@ import repliz_social as r
 import team_identity
 
 AUTH = ("ak", "sk")
+ME = "ani@x.com"
+MINE = r.owner_tag(ME)
 ACCOUNTS = [
-    {"_id": "tt1", "name": "Bunda", "type": "tiktok", "isConnected": True, "tags": ["Clipper"]},
+    {"_id": "tt1", "name": "Bunda", "type": "tiktok", "isConnected": True, "tags": ["Clipper", MINE]},
     {"_id": "tt2", "name": "Bot", "type": "tiktok", "isConnected": True, "tags": []},
     {"_id": "fb1", "name": "Binar", "type": "facebook", "isConnected": True},
+    {"_id": "tt3", "name": "Budi", "type": "tiktok", "isConnected": True, "tags": ["clipper", r.owner_tag("budi@x.com")]},
+    {"_id": "tt4", "name": "Lama", "type": "tiktok", "isConnected": True, "tags": ["clipper"]},
     {"_id": "ig1", "name": "Off", "type": "instagram", "isConnected": False},
 ]
 
@@ -36,14 +40,16 @@ def repliz(monkeypatch, tmp_path):
             return httpx.Response(200, json={"scheduleId": "s1"})
         if path == "/account":
             return httpx.Response(200, json={"docs": ACCOUNTS, "totalPages": 1})
-        if path == "/account/tt1":
-            return httpx.Response(200, json=ACCOUNTS[0])
-        if path == "/account/tt2":
-            return httpx.Response(200, json=ACCOUNTS[1])
+        if request.method == "PUT":
+            sent.append((path, json.loads(request.content)))
+            return httpx.Response(200, json={})
+        found = [a for a in ACCOUNTS if path == f"/account/{a['_id']}"]
+        if found:
+            return httpx.Response(200, json=found[0])
         if path == "/account/pin1":
-            return httpx.Response(200, json={"_id": "pin1", "name": "Pins", "type": "pinterest", "tags": ["clipper"]})
+            return httpx.Response(200, json={"_id": "pin1", "name": "Pins", "type": "pinterest", "tags": ["clipper", MINE]})
         if path == "/account/x1":
-            return httpx.Response(200, json={"_id": "x1", "name": "X", "type": "twitter", "tags": ["clipper"]})
+            return httpx.Response(200, json={"_id": "x1", "name": "X", "type": "twitter", "tags": ["clipper", MINE]})
         if path == "/addon/pinterest/board":
             return httpx.Response(200, json={"docs": [{"id": "77", "name": "Buku"}]})
         if path == "/schedule/s1":
@@ -65,11 +71,11 @@ def repliz(monkeypatch, tmp_path):
 
 
 def publish(**kw):
-    return r.publish(AUTH, "repliz:tt1", kw.pop("platforms", ["tiktok"]), "/x/v.mp4", "caption", "yt", **kw)
+    return r.publish(AUTH, ME, "repliz:tt1", kw.pop("platforms", ["tiktok"]), "/x/v.mp4", "caption", "yt", **kw)
 
 
-def test_profiles_lists_only_connected_supported_accounts(repliz):
-    assert r.profiles(AUTH) == [
+def test_profiles_lists_only_the_members_own_accounts(repliz):
+    assert r.profiles(AUTH, ME) == [
         {"username": "repliz:tt1", "label": "Bunda", "connected": ["tiktok"], "via": "repliz"}]
 
 
@@ -100,8 +106,19 @@ def test_publish_refuses_a_platform_the_account_is_not(repliz):
 
 def test_publish_refuses_an_account_of_another_bot(repliz):
     with pytest.raises(r.ReplizError):
-        r.publish(AUTH, "repliz:tt2", ["tiktok"], "/x/v.mp4", "caption", "yt")
+        r.publish(AUTH, ME, "repliz:tt2", ["tiktok"], "/x/v.mp4", "caption", "yt")
     assert repliz == []
+
+
+@pytest.mark.parametrize("account", ["tt3", "tt4"])
+def test_publish_refuses_an_account_the_member_does_not_own(repliz, account):
+    with pytest.raises(r.ReplizError) as e:
+        r.publish(AUTH, ME, f"repliz:{account}", ["tiktok"], "/x/v.mp4", "caption", "yt")
+    assert (e.value.status_code, repliz) == (403, [])
+
+
+def test_owner_tag_fits_the_repliz_limit():
+    assert len(r.owner_tag("a-very-long-address@some-company.example.com")) <= 30
 
 
 def test_each_pinterest_board_is_a_profile(repliz):
@@ -111,12 +128,12 @@ def test_each_pinterest_board_is_a_profile(repliz):
 
 
 def test_publish_sends_the_pinterest_board(repliz):
-    r.publish(AUTH, "repliz:pin1.77", ["pinterest"], "/x/v.mp4", "caption", "yt")
+    r.publish(AUTH, ME, "repliz:pin1.77", ["pinterest"], "/x/v.mp4", "caption", "yt")
     assert repliz[0]["additionalInfo"]["channel"]["id"] == "77"
 
 
 def test_publish_shortens_a_caption_the_network_would_refuse(repliz):
-    r.publish(AUTH, "repliz:x1", ["twitter"], "/x/v.mp4", "kata " * 100, "yt")
+    r.publish(AUTH, ME, "repliz:x1", ["twitter"], "/x/v.mp4", "kata " * 100, "yt")
     assert len(repliz[0]["description"]) <= 280
 
 
@@ -158,7 +175,7 @@ def test_new_account_link_tags_the_account_as_ours(client, repliz):
     client.put("/api/repliz", json={"access_key": "ak", "secret_key": "sk"})
     resp = client.post("/api/repliz/link")
     assert resp.json() == {"url": "https://repliz.com/connect/x"}
-    assert repliz[0]["tags"] == ["clipper"]
+    assert repliz[0]["tags"] == ["clipper", MINE]
 
 
 def test_new_account_link_needs_repliz_connected(client):
@@ -169,3 +186,26 @@ def test_disconnect_forgets_the_keys(client):
     client.put("/api/repliz", json={"access_key": "ak", "secret_key": "sk"})
     assert client.delete("/api/repliz").json()["connected"] is False
     assert r.team_auth() is None
+
+
+@pytest.fixture
+def connected(client, repliz):
+    client.put("/api/repliz", json={"access_key": "ak", "secret_key": "sk"})
+    return client
+
+
+def test_state_shows_own_and_unassigned_accounts_only(connected):
+    body = connected.get("/api/repliz").json()
+    assert ([a["label"] for a in body["accounts"]], [a["label"] for a in body["unassigned"]]) == (
+        ["Bunda"], ["Lama"])
+
+
+def test_claim_adds_the_members_tag_to_an_unassigned_account(connected, repliz):
+    assert connected.post("/api/repliz/accounts/tt4/claim").status_code == 200
+    assert repliz == [("/account/tt4/tag", {"tags": ["clipper", MINE]})]
+
+
+@pytest.mark.parametrize("account, status", [("tt3", 409), ("tt2", 404)])
+def test_claim_refuses_an_account_that_is_not_free(connected, repliz, account, status):
+    assert connected.post(f"/api/repliz/accounts/{account}/claim").status_code == status
+    assert repliz == []

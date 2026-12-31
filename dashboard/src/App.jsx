@@ -330,6 +330,7 @@ function App() {
 
   const [uploadUserId, setUploadUserId] = useState(() => localStorage.getItem('zernioProfile_v1') || '');
   const [userProfiles, setUserProfiles] = useState([]); // List of {username, connected: []}
+  const [profilesPartial, setProfilesPartial] = useState(false); // Repliz did not answer
   // A member without a Zernio key can still post to the team's Repliz accounts.
   const postKey = uploadPostKey || (userProfiles.some((p) => p.via === 'repliz') ? 'repliz' : '');
   // Post-generation social nudge: shown at the results peak until the user
@@ -893,6 +894,13 @@ function App() {
   }, [status, jobId, refreshMe]);
 
 
+  // Nothing selected, or a profile this member no longer has: take the first.
+  // A partial list proves nothing about the ones it lacks.
+  useEffect(() => {
+    if (!userProfiles.length || (uploadUserId && profilesPartial)) return;
+    if (!userProfiles.some((p) => p.username === uploadUserId)) setUploadUserId(userProfiles[0].username);
+  }, [userProfiles, profilesPartial, uploadUserId]);
+
   // silent: background auto-fetch — never alert(), just log. Managed users need
   // no local key (the server resolves its own); BYOK sends the header.
   const fetchUserProfiles = async ({ silent = false } = {}) => {
@@ -905,12 +913,10 @@ function App() {
       const data = await res.json();
       if (data.profiles && data.profiles.length > 0) {
         setUserProfiles(data.profiles);
-        // Auto select first if none selected
-        if (!uploadUserId) {
-          setUploadUserId(data.profiles[0].username);
-        }
-      } else if (!silent) {
-        alert("No profiles found for this API Key.");
+        setProfilesPartial(!!data.partial);
+      } else {
+        if (!data.partial) setUserProfiles([]);
+        if (!silent) alert("No profiles found for this API Key.");
       }
     } catch (e) {
       if (!silent) alert("Error fetching User Profiles. Please check key.");

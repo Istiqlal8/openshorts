@@ -233,7 +233,7 @@ def _publisher(request, key, profile):
     auth = repliz_social.auth_for(request)
     if not auth:
         raise HTTPException(status_code=400, detail="Repliz is not connected. Connect it in Settings.")
-    return functools.partial(repliz_social.publish, auth, profile)
+    return functools.partial(repliz_social.publish, auth, team_identity.member_email(request), profile)
 
 
 def resolve_post_profile(forced_profile: Optional[str], client_profile: Optional[str]) -> str:
@@ -2753,7 +2753,7 @@ app.include_router(_product_routes.router)
 
 
 def _team_result_view(job_id):
-    """Status and clip count of one job, for the team Results list."""
+    """Status and clip count of one job, for the Results list."""
     job = jobs.get(job_id) or _job_view_from_disk(job_id)
     if job is None:
         return {"status": "gone", "clips": None}
@@ -6712,8 +6712,9 @@ async def _managed_social_user(request, api_key, profile):
 async def get_social_user(request: Request):
     """The caller's social profiles and what each has connected.
 
-    Self-host: every Zernio profile on the caller's own key, then the team's
-    Repliz accounts.
+    Self-host: every Zernio profile on the caller's own key, then the caller's
+    own Repliz accounts. ``partial`` = Repliz did not answer, so a profile
+    missing from the list may still exist.
     Managed: Upload-Post with the server key, ONLY the caller's own profile.
     """
     api_key, forced_profile = await resolve_upload_post(request, None)
@@ -6725,12 +6726,16 @@ async def get_social_user(request: Request):
 
     profiles = [] if api_key == REPLIZ_ONLY else await _zernio(zernio_social.profiles, api_key)
     auth = repliz_social.auth_for(request)
+    partial = False
     if auth:
         try:
-            profiles += await _zernio(repliz_social.profiles, auth)
+            profiles += await _zernio(repliz_social.profiles, auth, team_identity.member_email(request))
         except HTTPException as e:  # Zernio profiles still work without it
+            partial = True
             print(f"⚠️ [Repliz] accounts not listed: {e.detail}")
-    return {"profiles": profiles} if profiles else {"profiles": [], "error": "No profiles found"}
+    if not profiles:
+        return {"profiles": [], "partial": partial, "error": "No profiles found"}
+    return {"profiles": profiles, "partial": partial}
 
 
 # --- Social analytics (thin proxies over Upload-Post) ---

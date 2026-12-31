@@ -5,7 +5,7 @@ import ResultsRow from './ResultsRow';
 import { CHECKBOX } from '../lib/checkbox';
 import { downloadZip } from '../lib/downloadZip';
 
-// Results: every job anyone on the team has run, newest first.
+// Results: the signed-in member's own jobs, newest first.
 function Toolbar({ r }) {
   return (
     <div className="flex flex-wrap items-center gap-2 mb-4">
@@ -14,10 +14,6 @@ function Toolbar({ r }) {
         <input value={r.q} onChange={(e) => r.setQ(e.target.value)} placeholder="Search"
           className="input-field w-full text-sm pl-8" />
       </div>
-      <select value={r.member} onChange={(e) => r.setMember(e.target.value)} className="input-field text-sm w-auto">
-        <option value="">Everyone</option>
-        {(r.data?.members || []).map((m) => <option key={m} value={m}>{m}</option>)}
-      </select>
       <button onClick={r.reload} className="btn-ghost px-3 py-2 text-xs" title="Refresh"><RotateCcw size={14} /></button>
     </div>
   );
@@ -77,7 +73,7 @@ export default function ResultsTab({ onOpenJob }) {
   return (
     <div className="max-w-4xl mx-auto">
       <p className="eyebrow mb-1.5">RESULTS</p>
-      <h1 className="font-display lowercase text-2xl text-ink mb-6">team results</h1>
+      <h1 className="font-display lowercase text-2xl text-ink mb-6">my results</h1>
       <Toolbar r={r} />
       {r.error && <p className="text-danger text-sm mb-4">{r.error}</p>}
       {!r.data && !r.error && <div className="flex justify-center py-20"><Loader2 className="animate-spin text-brass" /></div>}
