@@ -1385,7 +1385,7 @@ export default function SaaShortsTab({ geminiApiKey, elevenLabsKey, falKey, uplo
                     <h3 className="eyebrow">Publish to Social Media</h3>
 
                     {!uploadPostKey ? (
-                      <p className="text-xs lowercase text-muted">Set your Zernio API key in Settings to enable publishing.</p>
+                      <p className="text-xs lowercase text-muted">Add a social account in Settings.</p>
                     ) : (
                       <>
                         {/* Platform toggles */}

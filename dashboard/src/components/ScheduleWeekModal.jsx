@@ -216,9 +216,9 @@ export default function ScheduleWeekModal({ isOpen, onClose, clips, jobId, uploa
                         </>
                     )}
                 </button>
-            ) : (
+            ) : viaRepliz && (
                 <a
-                    href={viaRepliz ? 'https://repliz.com' : 'https://zernio.com/dashboard'}
+                    href="https://repliz.com"
                     target="_blank"
                     rel="noopener noreferrer"
                     className="btn-primary flex-1 no-underline"
@@ -244,7 +244,7 @@ export default function ScheduleWeekModal({ isOpen, onClose, clips, jobId, uploa
             {!canPost && (
                 <div className="mb-4 p-3 bg-warn/10 text-warn text-xs rounded-input flex items-start gap-2">
                     <AlertCircle size={14} className="mt-0.5 shrink-0" />
-                    <div>Connect Zernio or Repliz in Settings first.</div>
+                    <div>Add a social account in Settings first.</div>
                 </div>
             )}
 

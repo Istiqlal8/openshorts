@@ -317,8 +317,7 @@ export default function ResultCard({ clip, index, jobId, durable, uploadPostKey,
 
     const handleConnectAccounts = () => {
         setShowModal(false);
-        if (onConnectSocials) onConnectSocials();
-        else window.open('https://zernio.com/dashboard', '_blank', 'noopener');
+        onConnectSocials?.();
     };
 
     // Initialize/Reset form when modal opens
@@ -716,7 +715,7 @@ export default function ResultCard({ clip, index, jobId, durable, uploadPostKey,
 
     const handlePost = async () => {
         if (!canPost) {
-            setPostResult({ success: false, msg: "Missing API Key or User ID." });
+            setPostResult({ success: false, msg: "Add a social account in Settings first." });
             return;
         }
 
@@ -1147,7 +1146,7 @@ export default function ResultCard({ clip, index, jobId, durable, uploadPostKey,
                 {!canPost && (
                     <div className="mb-4 px-3 py-2 rounded-input text-xs text-warn bg-[color-mix(in_oklab,var(--color-warn)_10%,transparent)] flex items-start gap-2">
                         <AlertCircle size={14} className="mt-0.5 shrink-0" />
-                        <div className="lowercase">configure api key in settings first.</div>
+                        <div className="lowercase">add a social account in settings first.</div>
                     </div>
                 )}
 
