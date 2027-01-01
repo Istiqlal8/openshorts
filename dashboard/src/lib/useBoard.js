@@ -8,8 +8,9 @@ const groupByDay = (posts) => posts.reduce((days, p) => {
   return { ...days, [key]: [...(days[key] || []), p] };
 }, {});
 
-// The signed-in member's posts of one month, by day.
-export default function useBoard() {
+// One month of posts by day: the signed-in member's, or everyone's.
+// onAccess(bool): whether they may open everyone's.
+export default function useBoard(everyone, onAccess) {
   const [day, setDay] = useState(today);
   const [posts, setPosts] = useState(null);
   const [error, setError] = useState('');
@@ -21,15 +22,16 @@ export default function useBoard() {
   const load = async () => {
     const mine = ++seq.current;
     try {
-      const d = await apiJson(`/api/repliz/calendar?${new URLSearchParams(rangeOf(month))}`);
+      const d = await apiJson(`/api/repliz/calendar?${new URLSearchParams({ ...rangeOf(month), everyone })}`);
       if (mine !== seq.current) return;
       setError('');
       setPosts(d.posts);
+      onAccess(d.seesAll);
     } catch (e) {
       if (mine === seq.current) setError(e?.detail || 'Could not load the schedule.');
     }
   };
-  useEffect(() => { setPosts(null); setSelected((s) => s && new Set()); load(); }, [month]);
+  useEffect(() => { setPosts(null); setSelected(null); load(); }, [month, everyone]);
 
   const byDay = useMemo(() => groupByDay(posts || []), [posts]);
   const goMonth = (by) => {
@@ -58,5 +60,5 @@ export default function useBoard() {
   };
   const retry = (id) => run(() => retryPost(id).then(() => '', (e) => e?.detail || 'Could not retry. Try again.'));
 
-  return { day, setDay, month, goMonth, posts, byDay, error, busy, reload: load, selected, setSelected, toggle, remove, retry };
+  return { everyone, day, setDay, month, goMonth, posts, byDay, error, busy, reload: load, selected, setSelected, toggle, remove, retry };
 }

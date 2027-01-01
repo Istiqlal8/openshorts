@@ -22,7 +22,7 @@ function Account({ post }) {
         : <span className="w-7 h-7 rounded-full bg-paper3 grid place-items-center text-xs text-ink2 shrink-0">{post.account.charAt(0)}</span>}
       <div className="min-w-0">
         <p className="text-xs text-ink truncate">{post.account}</p>
-        <p className="text-[11px] text-muted">{NETWORKS[post.platform] || post.platform}</p>
+        <p className="text-[11px] text-muted truncate">{NETWORKS[post.platform] || post.platform}{post.owner && ` · ${post.owner}`}</p>
       </div>
     </div>
   );
@@ -34,7 +34,7 @@ function Actions({ post, b, onEdit }) {
       {post.url && (
         <a href={post.url} target="_blank" rel="noopener noreferrer" className={ACTION}><ExternalLink size={13} /> open</a>
       )}
-      {isRemovable(post) && (
+      {!b.everyone && isRemovable(post) && (
         <>
           <button onClick={() => onEdit(post)} disabled={b.busy} className={ACTION}><Pencil size={13} /> edit</button>
           {post.status === 'error' && (

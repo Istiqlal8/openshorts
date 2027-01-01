@@ -10,6 +10,7 @@ import clip_posts
 import member_keys
 import repliz_schedule
 import repliz_social
+import report_access
 import team_identity
 
 router = APIRouter()
@@ -89,23 +90,28 @@ async def claim_account(account_id: str, request: Request):
 
 @router.get("/api/repliz/schedule")
 async def schedule(request: Request, status: Literal["pending", "success", "error"] = "pending",
-                   page: int = Query(1, ge=1), limit: int = Query(20, ge=1, le=100)):
-    """The caller's own posts."""
-    email = _require_member(request)
+                   page: int = Query(1, ge=1), limit: int = Query(20, ge=1, le=100),
+                   everyone: bool = False):
+    """The caller's own posts, or everyone's for those who may look."""
+    scope = report_access.scope(_require_member(request), everyone)
     auth = repliz_social.team_auth()
     if not auth:
         return {"posts": [], "page": 1, "pages": 1}
-    return await _ask(repliz_schedule.posts, auth, email, status, page, limit)
+    members = await report_access.members(everyone)
+    return await _ask(repliz_schedule.posts, auth, scope, members, status, page, limit)
 
 
 @router.get("/api/repliz/calendar")
-async def calendar(request: Request, start: AwareDatetime, end: AwareDatetime):
-    """The caller's own posts of any status, for the board."""
+async def calendar(request: Request, start: AwareDatetime, end: AwareDatetime, everyone: bool = False):
+    """The posts of any status, for the board."""
     email = _require_member(request)
+    scope = report_access.scope(email, everyone)
     auth = repliz_social.team_auth()
     if not auth:
-        return {"posts": []}
-    return await _ask(repliz_schedule.between, auth, email, start, end)
+        return {"seesAll": False, "posts": []}
+    members = await report_access.members(everyone)
+    return {"seesAll": report_access.sees_all(email),
+            **await _ask(repliz_schedule.between, auth, scope, members, start, end)}
 
 
 def _twins(post_id):

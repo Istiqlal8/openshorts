@@ -106,6 +106,16 @@ def _is_owned_by(account, email) -> bool:
     return _is_ours(account) and owner_tag(email) in _tags(account)
 
 
+def _visible(account, email) -> bool:
+    """``email`` None reads every member's accounts."""
+    return _is_ours(account) if email is None else _is_owned_by(account, email)
+
+
+def _owner(account, members):
+    """Which of these emails the account belongs to."""
+    return next((m for m in members if owner_tag(m) in _tags(account)), None)
+
+
 def _has_owner(account) -> bool:
     return any(t.startswith(f"{TAG}-") for t in _tags(account))
 

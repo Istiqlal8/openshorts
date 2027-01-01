@@ -4,8 +4,8 @@ import { confirmDelete, deletePosts } from './schedulePosts';
 
 export const PAGE_SIZE = 20;
 
-// The signed-in member's Repliz posts under one status, paged on the server.
-export default function useSchedule() {
+// The signed-in member's Repliz posts, or everyone's, under one status, paged on the server.
+export default function useSchedule(everyone) {
   const [status, setStatus] = useState('pending');
   const [page, setPage] = useState(1);
   const [data, setData] = useState(null);
@@ -17,7 +17,7 @@ export default function useSchedule() {
   const load = async () => {
     const mine = ++seq.current;
     try {
-      const d = await apiJson(`/api/repliz/schedule?${new URLSearchParams({ status, page, limit: PAGE_SIZE })}`);
+      const d = await apiJson(`/api/repliz/schedule?${new URLSearchParams({ status, page, limit: PAGE_SIZE, everyone })}`);
       if (mine !== seq.current) return;
       setError('');
       if (page > d.pages) setPage(d.pages); // the last page was emptied

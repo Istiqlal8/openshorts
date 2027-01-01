@@ -1,9 +1,9 @@
 import React from 'react';
 import { PRESETS } from '../../lib/useReport';
+import ScopeToggle from '../ui/ScopeToggle';
 import SegmentedControl from '../ui/SegmentedControl';
 
 const DATE = 'input-field py-1.5 w-auto text-xs [color-scheme:dark]';
-const SCOPES = [{ value: false, label: 'Mine' }, { value: true, label: 'Everyone' }];
 
 export default function ReportFilters({ r, seesAll }) {
   const preset = PRESETS.find((p) => p.range().join() === [r.from, r.to].join())?.value;
@@ -19,9 +19,7 @@ export default function ReportFilters({ r, seesAll }) {
         <input type="date" aria-label="To" value={r.to} min={r.from} onChange={(e) => r.setRange([r.from, e.target.value])} className={DATE} />
       </div>
       {seesAll && (
-        <div className="w-52 sm:ml-auto">
-          <SegmentedControl size="sm" options={SCOPES} value={r.everyone} onChange={r.showEveryone} />
-        </div>
+        <div className="sm:ml-auto"><ScopeToggle everyone={r.everyone} onChange={r.showEveryone} /></div>
       )}
     </div>
   );

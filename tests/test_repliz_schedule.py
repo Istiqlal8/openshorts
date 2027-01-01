@@ -13,6 +13,7 @@ import clip_posts
 import repliz_routes
 import repliz_schedule
 import repliz_social as r
+import report_access
 import team_identity
 
 ME = "ani@x.com"
@@ -108,6 +109,30 @@ def test_board_shows_own_posts_of_every_status(api):
 def test_board_without_accounts_never_asks_for_the_whole_workspace(api):
     resp = api.get("/api/repliz/calendar", params=MONTH, headers={"x-test": "baru@x.com"})
     assert (ids(resp), [c for c in api.calls if c[1] == "/schedule"]) == ([], [])
+
+
+@pytest.fixture
+def boss(monkeypatch):
+    async def members(everyone):
+        return [ME, "budi@x.com"] if everyone else []
+    monkeypatch.setenv("REPORT_ALL_EMAILS", "bos@x.com")
+    monkeypatch.setattr(report_access, "members", members)
+    return {"x-test": "bos@x.com"}
+
+
+@pytest.mark.parametrize("path, q", [("calendar", MONTH), ("schedule", {})])
+def test_listed_email_sees_everyones_posts_with_their_owner(api, boss, path, q):
+    resp = api.get(f"/api/repliz/{path}", params={**q, "everyone": True}, headers=boss)
+    assert {p["id"]: p["owner"] for p in resp.json()["posts"]} == {
+        "p1": ME, "p2": ME, "p3": ME, "x1": "budi@x.com"}
+    assert api.get(f"/api/repliz/{path}", params={**q, "everyone": True}).status_code == 403
+
+
+def test_looking_at_everyones_posts_does_not_allow_changing_them(api, boss):
+    edit = {"at": "2099-01-01T12:00:00+07:00"}
+    assert api.delete("/api/repliz/schedule/p1", headers=boss).status_code == 404
+    assert api.put("/api/repliz/schedule/p1", json=edit, headers=boss).status_code == 404
+    assert not [c for c in api.calls if c[0] in ("DELETE", "PUT")]
 
 
 @pytest.fixture

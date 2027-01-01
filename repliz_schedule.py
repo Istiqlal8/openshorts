@@ -1,33 +1,34 @@
 """The posts a member has waiting, published or failed in the team's Repliz.
+``email`` None lists every member's; changing a post always takes its owner.
 
 Blocking, like repliz_social: call through ``asyncio.to_thread``.
 """
 from datetime import datetime, timezone
 
 from repliz_social import (PREFIX, ReplizError, _accounts, _call, _caption, _id,
-                           _is_owned_by, _name, _options, _publish_at)
+                           _is_owned_by, _name, _options, _owner, _publish_at,
+                           _visible)
 
 MAX_DAYS = 62  # a month on the board, with room for its edges
 _MEDIA = ("type", "url", "thumbnail", "customThumbnail", "alt")
 
 
-def _view(post, names) -> dict:
+def _view(post, accounts) -> dict:
     media = (post.get("medias") or [{}])[0]
     account = post.get("account") or {}
     return {"id": post["_id"], "at": post.get("scheduleAt"),
             "status": post.get("status"), "picture": account.get("picture"),
             "text": post.get("description") or post.get("title") or "",
-            "platform": account.get("type"),
-            "account": names.get(post.get("accountId"), ""),
+            "platform": account.get("type"), **accounts[post["accountId"]],
             "video": media.get("url"), "thumbnail": media.get("thumbnail"),
             "url": post.get("postUrl"), "error": post.get("errorMessage")}
 
 
-def _own_accounts(auth, email) -> dict:
-    """{id: name}. A lost login still has posts waiting, and those are about to
-    fail."""
-    return {a["_id"]: _name(a) for a in _accounts(auth, connected_only=False)
-            if _is_owned_by(a, email)}
+def _readable(auth, email, members) -> dict:
+    """{id: {account, owner}}. A lost login still has posts waiting, and those
+    are about to fail."""
+    return {a["_id"]: {"account": _name(a), "owner": _owner(a, members)}
+            for a in _accounts(auth, connected_only=False) if _visible(a, email)}
 
 
 def _every(auth, accounts, **filters) -> list:
@@ -53,21 +54,21 @@ def in_range(auth, accounts, start, end) -> list:
     return _every(auth, accounts, fromDate=start.isoformat(), toDate=end.isoformat())
 
 
-def between(auth, email, start, end) -> dict:
-    names = _own_accounts(auth, email)
-    return {"posts": [_view(p, names) for p in in_range(auth, names, start, end)]}
+def between(auth, email, members, start, end) -> dict:
+    accounts = _readable(auth, email, members)
+    return {"posts": [_view(p, accounts) for p in in_range(auth, accounts, start, end)]}
 
 
-def posts(auth, email, status, page, limit) -> dict:
+def posts(auth, email, members, status, page, limit) -> dict:
     """One page of the member's posts: the next to go out first, or for ended
     ones the latest first."""
-    names = _own_accounts(auth, email)
-    if not names:  # an empty filter would list the whole workspace
+    accounts = _readable(auth, email, members)
+    if not accounts:  # an empty filter would list the whole workspace
         return {"posts": [], "page": 1, "pages": 1}
 
     def fetch(number):
         return _call(auth, "GET", "/schedule", params={
-            "page": number, "limit": limit, "status": status, "accountIds[]": list(names)})
+            "page": number, "limit": limit, "status": status, "accountIds[]": list(accounts)})
 
     data = fetch(page if status == "pending" else 1)
     pages = max(1, data.get("totalPages") or 1)
@@ -76,7 +77,7 @@ def posts(auth, email, status, page, limit) -> dict:
         wanted = max(1, pages - page + 1)
         rows = (rows if wanted == 1 else fetch(wanted).get("docs") or [])[::-1]
     # Checked again here: the filter is Repliz's, the promise is ours.
-    return {"posts": [_view(p, names) for p in rows if p.get("accountId") in names],
+    return {"posts": [_view(p, accounts) for p in rows if p.get("accountId") in accounts],
             "page": page, "pages": pages}
 
 

@@ -20,7 +20,7 @@ function PostRow({ post, removable, s }) {
         className="w-12 aspect-[9/16] object-cover rounded-input bg-black shrink-0" />
       <div className="min-w-0 flex-1">
         <p className="text-sm text-ink">{formatPostTime(post.at)}</p>
-        <p className="text-xs text-ink2 truncate">{NETWORKS[post.platform] || post.platform} · {post.account}</p>
+        <p className="text-xs text-ink2 truncate">{NETWORKS[post.platform] || post.platform} · {post.account}{post.owner && ` · ${post.owner}`}</p>
         <p className="text-xs text-muted truncate" title={post.text}>{post.text}</p>
         {post.error && <p className="text-xs text-danger break-words">{post.error}</p>}
       </div>
@@ -66,10 +66,10 @@ function Pager({ s }) {
   );
 }
 
-export default function ScheduleList() {
-  const s = useSchedule();
+export default function ScheduleList({ everyone }) {
+  const s = useSchedule(everyone);
   const posts = s.data?.posts || [];
-  const removable = s.status !== 'success';
+  const removable = !everyone && s.status !== 'success';
   return (
     <div className="max-w-4xl">
       <div className="flex flex-wrap items-center gap-2 mb-4">

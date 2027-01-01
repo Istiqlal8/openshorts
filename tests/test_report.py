@@ -7,6 +7,7 @@ from fastapi.testclient import TestClient
 import repliz_routes
 import repliz_social as r
 import repliz_stats
+import report_access
 import report_routes
 import team_identity
 
@@ -34,14 +35,14 @@ def api(monkeypatch):
             return httpx.Response(200, json={"followersCount": 7})
         return httpx.Response(200, json=next(a for a in ACCOUNTS if a["_id"] == path[9:]))
 
-    async def members():
-        return [ME, "budi@x.com"]
+    async def members(everyone):
+        return [ME, "budi@x.com"] if everyone else []
 
     real = httpx.Client
     monkeypatch.setattr(r.httpx, "Client", lambda **kw: real(transport=httpx.MockTransport(handler), **kw))
     monkeypatch.setattr(r, "team_auth", lambda: ("ak", "sk"))
     monkeypatch.setattr(repliz_routes.member_keys, "enabled", lambda: True)
-    monkeypatch.setattr(report_routes, "_members", members)
+    monkeypatch.setattr(report_access, "members", members)
     monkeypatch.setenv("REPORT_ALL_EMAILS", f" {BOSS.upper()}, lain@x.com")
     monkeypatch.delenv("BILLING_ENABLED", raising=False)
     monkeypatch.setattr(team_identity, "enabled", lambda: True)

@@ -22,17 +22,19 @@ function Toolbar({ b }) {
             <Trash2 size={14} /> delete {n}
           </button>
         )}
-        <button onClick={() => b.setSelected(b.selected ? null : new Set())} className="btn-ghost px-3 py-1.5 text-xs">
-          {b.selected ? 'Done' : 'Select'}
-        </button>
+        {!b.everyone && (
+          <button onClick={() => b.setSelected(b.selected ? null : new Set())} className="btn-ghost px-3 py-1.5 text-xs">
+            {b.selected ? 'Done' : 'Select'}
+          </button>
+        )}
         <button onClick={b.reload} className={ICON} aria-label="Refresh"><RotateCcw size={14} /></button>
       </div>
     </div>
   );
 }
 
-export default function ScheduleBoard() {
-  const b = useBoard();
+export default function ScheduleBoard({ everyone, onAccess }) {
+  const b = useBoard(everyone, onAccess);
   const [editing, setEditing] = useState(null);
   const days = daysOf(b.month);
   const shown = visibleDays(days, b.day);

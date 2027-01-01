@@ -9,18 +9,10 @@ from datetime import datetime
 
 import repliz_stats
 from repliz_schedule import in_range
-from repliz_social import (ReplizError, _accounts, _call, _id, _is_ours,
-                           _is_owned_by, _name, _tags, owner_tag)
+from repliz_social import (ReplizError, _accounts, _call, _id, _name, _owner,
+                           _visible)
 
 _KIND = {"success": "published", "error": "failed"}  # the rest still waits
-
-
-def _visible(account, email) -> bool:
-    return _is_ours(account) if email is None else _is_owned_by(account, email)
-
-
-def _owner(account, members):
-    return next((m for m in members if owner_tag(m) in _tags(account)), None)
 
 
 def _day(post, zone) -> str:
