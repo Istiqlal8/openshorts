@@ -39,6 +39,8 @@ import BatchTab from './components/BatchTab';
 import TeamTab from './components/TeamTab';
 import ResultsTab from './components/ResultsTab';
 import ScheduleTab from './components/ScheduleTab';
+import FailedPostsNotice from './components/FailedPostsNotice';
+import useFailedPosts from './lib/useFailedPosts';
 import ProductsTab from './components/ProductsTab';
 import ProfileMenu from './components/ProfileMenu';
 import Modal from './components/ui/Modal';
@@ -284,6 +286,10 @@ const pollJob = async (jobId) => {
   if (!res.ok) throw new Error('Status check failed');
   return res.json();
 };
+
+const NavAlerts = ({ count }) => (count > 0 ? (
+  <span className="absolute -top-2 -right-2 min-w-4 h-4 px-1 rounded-full bg-danger text-paper text-[10px] leading-4 text-center">{count}</span>
+) : null);
 
 function App() {
   // Cloud auth/billing session (inert when billing is disabled).
@@ -789,6 +795,7 @@ function App() {
     }
   }, [uploadPostKey, uploadUserId]);
 
+  const failedPosts = useFailedPosts(!authLoading && !billingEnabled, activeTab === 'schedule');
   useMemberKeys(!authLoading && !billingEnabled,
     { gemini: apiKey, zernio: uploadPostKey, zernio_profile: uploadUserId },
     { gemini: setApiKey, zernio: setUploadPostKey, zernio_profile: setUploadUserId });
@@ -1360,7 +1367,7 @@ function App() {
     // Self-host only: many links into the server queue at once.
     ...(!billingEnabled ? [{ id: 'batch', ord: '02', icon: Layers, label: 'Batch', short: 'batch', primary: true }] : []),
     ...(!billingEnabled ? [{ id: 'results', ord: '02', icon: History, label: 'Results', short: 'results', primary: true }] : []),
-    ...(!billingEnabled ? [{ id: 'schedule', ord: '02', icon: Calendar, label: 'Schedule', short: 'schedule', primary: true }] : []),
+    ...(!billingEnabled ? [{ id: 'schedule', ord: '02', icon: Calendar, label: 'Schedule', short: 'schedule', primary: true, alerts: failedPosts.unseen.length }] : []),
     ...(!billingEnabled ? [{ id: 'products', ord: '02', icon: Package, label: 'Products', short: 'products' }] : []),
     ...(!billingEnabled ? [{ id: 'team', ord: '07', icon: Users, label: 'Team', short: 'team' }] : []),
     ...(billingEnabled ? [
@@ -1456,7 +1463,10 @@ function App() {
               {isActive && (
                 <span className="absolute left-0 top-1.5 bottom-1.5 w-0.5 bg-brass rounded-full" aria-hidden="true" />
               )}
-              <NavIcon size={18} className={`shrink-0 ${isActive ? 'text-brass' : ''}`} />
+              <span className="relative shrink-0">
+                <NavIcon size={18} className={`shrink-0 ${isActive ? 'text-brass' : ''}`} />
+                <NavAlerts count={item.alerts} />
+              </span>
               <span className="text-sm lowercase hidden lg:block flex-1 text-left truncate">{item.label}</span>
               {tabLocked(item.id)
                 ? <Lock size={12} className="shrink-0 hidden lg:block" />
@@ -1520,7 +1530,10 @@ function App() {
                 {isActive && (
                   <span className="absolute left-0 top-2 bottom-2 w-0.5 bg-brass rounded-full" aria-hidden="true" />
                 )}
-                <NavIcon size={18} className={`shrink-0 ${isActive ? 'text-brass' : ''}`} />
+                <span className="relative shrink-0">
+                  <NavIcon size={18} className={`shrink-0 ${isActive ? 'text-brass' : ''}`} />
+                  <NavAlerts count={item.alerts} />
+                </span>
                 <span className="text-[0.95rem] lowercase flex-1 text-left truncate">{item.label}</span>
                 {tabLocked(item.id)
                   ? <Lock size={12} className="shrink-0" />
@@ -1560,7 +1573,10 @@ function App() {
                 title={tabLocked(item.id) ? 'Finish your first clips to unlock' : undefined}
                 className={`flex-1 min-w-0 flex flex-col items-center justify-center gap-1 py-2 min-h-[56px] transition-colors ${isActive ? 'text-ink' : 'text-muted active:text-ink2'} ${tabLocked(item.id) ? 'opacity-40 cursor-not-allowed' : ''}`}
               >
-                <NavIcon size={19} className={isActive ? 'text-brass' : ''} />
+                <span className="relative shrink-0">
+                  <NavIcon size={19} className={isActive ? 'text-brass' : ''} />
+                  <NavAlerts count={item.alerts} />
+                </span>
                 <span className="text-[10.5px] lowercase leading-none truncate max-w-full px-0.5">{item.short}</span>
               </button>
             );
@@ -2674,6 +2690,7 @@ function App() {
           onClose={() => setShowTrialUpgrade(false)}
         />
       )}
+      <FailedPostsNotice posts={failedPosts.unseen} onOpen={() => goToTab('schedule')} onClose={failedPosts.markSeen} />
     </div>
   );
 }
