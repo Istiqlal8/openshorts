@@ -15,6 +15,7 @@ import TikTokDraftNotice from './TikTokDraftNotice';
 import { NETWORKS, asPicked, isRepliz, platformsFor } from '../lib/networks';
 import { useAuth } from '../contexts/AuthContext';
 import ClipPosts from './ClipPosts';
+import { TIME_ZONE, zoneLabel } from '../lib/timezone';
 import { renderInBrowser } from '../lib/renderInBrowser';
 
 const QUIET_BTN = 'group flex flex-col items-center justify-center gap-1 py-2.5 sm:py-2 px-1 rounded-input border border-rule hover:bg-paper3 text-[11px] lowercase text-ink2 whitespace-nowrap transition-colors disabled:opacity-45 disabled:cursor-not-allowed';
@@ -751,10 +752,9 @@ export default function ResultCard({ clip, index, jobId, durable, uploadPostKey,
             };
 
             if (isScheduling && scheduleDate) {
-                // Convert to ISO-8601
-                payload.scheduled_date = new Date(scheduleDate).toISOString();
-                // Optional: pass timezone if needed, backend defaults to UTC or we can send user's timezone
-                payload.timezone = Intl.DateTimeFormat().resolvedOptions().timeZone;
+                // Wall-clock time: the API reads it in the timezone beside it.
+                payload.scheduled_date = `${scheduleDate}:00`;
+                payload.timezone = TIME_ZONE;
             }
 
             const res = await apiFetch('/api/social/post', {
@@ -1211,7 +1211,7 @@ export default function ResultCard({ clip, index, jobId, durable, uploadPostKey,
 
                         {isScheduling && (
                             <div className="mt-3 animate-fade">
-                                <label className="eyebrow block mb-1.5">DATE · TIME</label>
+                                <label className="eyebrow block mb-1.5">DATE · TIME · {zoneLabel()}</label>
                                 <input
                                     type="datetime-local"
                                     value={scheduleDate}

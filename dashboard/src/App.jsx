@@ -4,6 +4,7 @@ import KeyInput from './components/KeyInput';
 import GroqKeyInput from './components/GroqKeyInput';
 import VoiceSelect from './components/VoiceSelect';
 import { groqHeader } from './lib/groqKey';
+import { TIME_ZONE } from './lib/timezone';
 import { productFields } from './lib/productLibrary';
 import useMemberKeys, { useGroqKey } from './lib/useMemberKeys';
 import MediaInput from './components/MediaInput';
@@ -1367,7 +1368,7 @@ function App() {
       { id: 'ai-agent', ord: '04', icon: Bot, label: 'AI Agent', short: 'agent', byok: true },
     ] : []),
     { id: 'ugc-gallery', ord: '05', icon: LayoutGrid, label: 'UGC Gallery', short: 'gallery', primary: true },
-    { id: 'thumbnails', ord: '06', icon: Image, label: 'YouTube Studio', short: 'studio', primary: true },
+    ...(billingEnabled ? [{ id: 'thumbnails', ord: '06', icon: Image, label: 'YouTube Studio', short: 'studio', primary: true }] : []),
     ...(billingEnabled && isSignedIn ? [{ id: 'history', ord: '07', icon: History, label: 'History', short: 'history' }] : []),
     { id: 'settings', ord: '08', icon: Settings, label: 'Settings', short: 'settings' },
   ];
@@ -2277,7 +2278,7 @@ function App() {
                       {logs.map((log, i) => (
                         <div key={i} className={`flex gap-2 ${log.toLowerCase().includes('error') ? 'text-danger' : 'text-muted'}`}>
                           <span className="text-muted opacity-50 shrink-0 hidden sm:inline tabular-nums">
-                            {logTimes[i] ? new Date(logTimes[i] * 1000).toLocaleTimeString() : ''}
+                            {logTimes[i] ? new Date(logTimes[i] * 1000).toLocaleTimeString(undefined, { timeZone: TIME_ZONE }) : ''}
                           </span>
                           <span className="min-w-0 break-words">{log}</span>
                         </div>

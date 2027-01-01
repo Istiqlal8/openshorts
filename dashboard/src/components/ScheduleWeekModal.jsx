@@ -6,41 +6,10 @@ import Modal from './ui/Modal';
 import SegmentedControl from './ui/SegmentedControl';
 import TikTokDraftNotice from './TikTokDraftNotice';
 import { NETWORKS, isRepliz, platformsFor } from '../lib/networks';
+import { TIMEZONES, TIME_ZONE, zoneLabel } from '../lib/timezone';
 
 const DAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
-
-const TIMEZONES = [
-    { value: 'Pacific/Midway', label: '(GMT-11:00) Midway' },
-    { value: 'Pacific/Honolulu', label: '(GMT-10:00) Honolulu' },
-    { value: 'America/Anchorage', label: '(GMT-09:00) Alaska' },
-    { value: 'America/Los_Angeles', label: '(GMT-08:00) Los Angeles' },
-    { value: 'America/Denver', label: '(GMT-07:00) Denver' },
-    { value: 'America/Mexico_City', label: '(GMT-06:00) Mexico City' },
-    { value: 'America/Chicago', label: '(GMT-06:00) Chicago' },
-    { value: 'America/New_York', label: '(GMT-05:00) New York' },
-    { value: 'America/Bogota', label: '(GMT-05:00) Bogota' },
-    { value: 'America/Caracas', label: '(GMT-04:00) Caracas' },
-    { value: 'America/Santiago', label: '(GMT-04:00) Santiago' },
-    { value: 'America/Argentina/Buenos_Aires', label: '(GMT-03:00) Buenos Aires' },
-    { value: 'America/Sao_Paulo', label: '(GMT-03:00) Sao Paulo' },
-    { value: 'Atlantic/Azores', label: '(GMT-01:00) Azores' },
-    { value: 'UTC', label: '(GMT+00:00) UTC' },
-    { value: 'Europe/London', label: '(GMT+00:00) London' },
-    { value: 'Europe/Madrid', label: '(GMT+01:00) Madrid' },
-    { value: 'Europe/Paris', label: '(GMT+01:00) Paris' },
-    { value: 'Europe/Berlin', label: '(GMT+01:00) Berlin' },
-    { value: 'Europe/Rome', label: '(GMT+01:00) Rome' },
-    { value: 'Africa/Lagos', label: '(GMT+01:00) Lagos' },
-    { value: 'Europe/Istanbul', label: '(GMT+03:00) Istanbul' },
-    { value: 'Asia/Dubai', label: '(GMT+04:00) Dubai' },
-    { value: 'Asia/Kolkata', label: '(GMT+05:30) India' },
-    { value: 'Asia/Bangkok', label: '(GMT+07:00) Bangkok' },
-    { value: 'Asia/Shanghai', label: '(GMT+08:00) Shanghai' },
-    { value: 'Asia/Tokyo', label: '(GMT+09:00) Tokyo' },
-    { value: 'Australia/Sydney', label: '(GMT+10:00) Sydney' },
-    { value: 'Pacific/Auckland', label: '(GMT+12:00) Auckland' },
-];
 
 const PER_DAY_OPTIONS = [
     { value: ALL_IN_ONE_DAY, label: 'All' },
@@ -80,19 +49,9 @@ function formatDate(date) {
     return `${MONTHS[date.getMonth()]} ${date.getDate()}`;
 }
 
-function detectTimezone() {
-    try {
-        const tz = Intl.DateTimeFormat().resolvedOptions().timeZone;
-        if (TIMEZONES.find(t => t.value === tz)) return tz;
-        return 'UTC';
-    } catch {
-        return 'UTC';
-    }
-}
-
 export default function ScheduleWeekModal({ isOpen, onClose, clips, jobId, uploadPostKey, uploadUserId, isManaged, connectedPlatforms = null }) {
     const [time, setTime] = useState('12:00');
-    const [timezone, setTimezone] = useState(detectTimezone);
+    const [timezone, setTimezone] = useState(TIME_ZONE);
     const [platforms, setPlatforms] = useState({
         tiktok: true,
         instagram: true,
@@ -344,7 +303,7 @@ export default function ScheduleWeekModal({ isOpen, onClose, clips, jobId, uploa
                                 {clip.video_title_for_youtube_short || 'Viral Short'}
                             </div>
                             <div className="readout mt-0.5 truncate">
-                                {clockTime(date)} · {TIMEZONES.find(t => t.value === timezone)?.label || timezone}
+                                {clockTime(date)} · {zoneLabel(timezone)}
                             </div>
                         </div>
 

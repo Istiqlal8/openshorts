@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { Loader2, Download, FolderOpen, CheckCircle2, AlertTriangle, Clock } from 'lucide-react';
 import { downloadZip } from '../lib/downloadZip';
 import { CHECKBOX } from '../lib/checkbox';
+import { TIME_ZONE } from '../lib/timezone';
 
 function StatusLabel({ job }) {
   if (job.status === 'completed') return <span className="text-brass flex items-center gap-1"><CheckCircle2 size={13} /> {job.clips ?? 0} clips</span>;
@@ -11,7 +12,7 @@ function StatusLabel({ job }) {
 }
 
 const fmtDate = (sec) => (sec ? new Date(sec * 1000).toLocaleString(undefined, {
-  day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit',
+  day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', timeZone: TIME_ZONE,
 }) : '');
 
 export default function ResultsRow({ job, checked, onToggle, onOpen }) {
