@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useRef, useMemo } from 'react';
-import { Upload, Sparkles, Youtube, Instagram, Share2, ChevronDown, Check, Activity, LayoutDashboard, Settings, Plus, History, X, Terminal, Shield, LayoutGrid, Image, Globe, RotateCcw, Calendar, AlertTriangle, KeyRound, Bot, Users, Smartphone, ExternalLink, Copy, CheckCircle2, Mail, Loader2, Download, Menu, Lock, Rocket, Layers, Package } from 'lucide-react';
+import { Upload, Sparkles, Youtube, Instagram, Share2, ChevronDown, Check, Activity, LayoutDashboard, Settings, Plus, History, X, Terminal, Shield, LayoutGrid, Image, Globe, RotateCcw, Calendar, BarChart3, AlertTriangle, KeyRound, Bot, Users, Smartphone, ExternalLink, Copy, CheckCircle2, Mail, Loader2, Download, Menu, Lock, Rocket, Layers, Package } from 'lucide-react';
 import KeyInput from './components/KeyInput';
 import GroqKeyInput from './components/GroqKeyInput';
 import VoiceSelect from './components/VoiceSelect';
@@ -39,6 +39,7 @@ import BatchTab from './components/BatchTab';
 import TeamTab from './components/TeamTab';
 import ResultsTab from './components/ResultsTab';
 import ScheduleTab from './components/ScheduleTab';
+import ReportTab from './components/ReportTab';
 import FailedPostsNotice from './components/FailedPostsNotice';
 import useFailedPosts from './lib/useFailedPosts';
 import ProductsTab from './components/ProductsTab';
@@ -1010,7 +1011,7 @@ function App() {
   // dropped so a reload does not keep forcing the tab.
   const [autopilotConnected, setAutopilotConnected] = useState(false);
   useEffect(() => {
-    const DEEP_LINK_TABS = ['autopilot', 'batch', 'results', 'schedule', 'products', 'team', 'history', 'settings', 'thumbnails', 'dashboard', 'saasshorts'];
+    const DEEP_LINK_TABS = ['autopilot', 'batch', 'results', 'schedule', 'report', 'products', 'team', 'history', 'settings', 'thumbnails', 'dashboard', 'saasshorts'];
     const apply = () => {
       const hash = window.location.hash || '';
       if (!hash.startsWith('#app?')) return;
@@ -1368,6 +1369,7 @@ function App() {
     ...(!billingEnabled ? [{ id: 'batch', ord: '02', icon: Layers, label: 'Batch', short: 'batch', primary: true }] : []),
     ...(!billingEnabled ? [{ id: 'results', ord: '02', icon: History, label: 'Results', short: 'results', primary: true }] : []),
     ...(!billingEnabled ? [{ id: 'schedule', ord: '02', icon: Calendar, label: 'Schedule', short: 'schedule', primary: true, alerts: failedPosts.unseen.length }] : []),
+    ...(!billingEnabled ? [{ id: 'report', ord: '02', icon: BarChart3, label: 'Report', short: 'report' }] : []),
     ...(!billingEnabled ? [{ id: 'products', ord: '02', icon: Package, label: 'Products', short: 'products' }] : []),
     ...(!billingEnabled ? [{ id: 'team', ord: '07', icon: Users, label: 'Team', short: 'team' }] : []),
     ...(billingEnabled ? [
@@ -2092,6 +2094,14 @@ function App() {
             <div className="h-full overflow-y-auto custom-scrollbar animate-fade">
               <div className="p-4 sm:p-6 md:p-8">
                 <ScheduleTab />
+              </div>
+            </div>
+          )}
+
+          {activeTab === 'report' && (
+            <div className="h-full overflow-y-auto custom-scrollbar animate-fade">
+              <div className="max-w-6xl mx-auto p-4 sm:p-6 md:p-8">
+                <ReportTab />
               </div>
             </div>
           )}

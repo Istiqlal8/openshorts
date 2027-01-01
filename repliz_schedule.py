@@ -43,16 +43,19 @@ def _every(auth, accounts, **filters) -> list:
     return [p for p in rows if p.get("accountId") in accounts]
 
 
-def between(auth, email, start, end) -> dict:
-    """The member's posts of any status from ``start`` to ``end``, earliest
-    first."""
+def in_range(auth, accounts, start, end) -> list:
+    """The posts of ``accounts`` of any status from ``start`` to ``end``,
+    earliest first."""
     if not 0 <= (end - start).days <= MAX_DAYS:
         raise ReplizError(400, f"Pick at most {MAX_DAYS} days.")
+    if not accounts:  # an empty filter would list the whole workspace
+        return []
+    return _every(auth, accounts, fromDate=start.isoformat(), toDate=end.isoformat())
+
+
+def between(auth, email, start, end) -> dict:
     names = _own_accounts(auth, email)
-    if not names:  # an empty filter would list the whole workspace
-        return {"posts": []}
-    rows = _every(auth, names, fromDate=start.isoformat(), toDate=end.isoformat())
-    return {"posts": [_view(p, names) for p in rows]}
+    return {"posts": [_view(p, names) for p in in_range(auth, names, start, end)]}
 
 
 def posts(auth, email, status, page, limit) -> dict:

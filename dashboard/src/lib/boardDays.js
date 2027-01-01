@@ -30,10 +30,27 @@ export function daysOf(month) {
   return Array.from({ length: count }, (_, i) => `${month}-${String(i + 1).padStart(2, '0')}`);
 }
 
+/** The query of every post from one day to another, both included. */
+export const between = (from, to) => ({ start: `${from}T00:00:00${SUFFIX}`, end: `${to}T23:59:59${SUFFIX}` });
+
 export const rangeOf = (month) => {
   const days = daysOf(month);
-  return { start: `${days[0]}T00:00:00${SUFFIX}`, end: `${days[days.length - 1]}T23:59:59${SUFFIX}` };
+  return between(days[0], days[days.length - 1]);
 };
+
+export function shiftDay(day, by) {
+  const d = utc(day);
+  d.setUTCDate(d.getUTCDate() + by);
+  return d.toISOString().slice(0, 10);
+}
+
+export function daysBetween(from, to) {
+  const days = [];
+  for (let d = from; d <= to; d = shiftDay(d, 1)) days.push(d);
+  return days;
+}
+
+export const shortDay = (day) => label(day, { day: 'numeric', month: 'short' });
 
 /** The week of columns on screen: from the picked day, always seven full days. */
 export function visibleDays(days, day) {

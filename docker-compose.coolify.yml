@@ -37,6 +37,8 @@ services:
       - CF_ACCOUNT_ID=${CF_ACCOUNT_ID:-}
       - CF_ACCESS_APP_ID=${CF_ACCESS_APP_ID:-}
       - CF_ACCESS_POLICY_ID=${CF_ACCESS_POLICY_ID:-}
+      # Who may open every member's report (report_routes.py), comma separated.
+      - REPORT_ALL_EMAILS=${REPORT_ALL_EMAILS:-}
       # Encrypts each member's API keys at rest (member_keys.py); unset = keys stay in the browser.
       - MEMBER_KEYS_SECRET=${MEMBER_KEYS_SECRET:-}
     volumes:
