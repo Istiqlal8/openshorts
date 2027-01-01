@@ -4,7 +4,7 @@ import os
 from typing import Literal
 
 from fastapi import APIRouter, HTTPException, Query, Request
-from pydantic import BaseModel, Field
+from pydantic import AwareDatetime, BaseModel, Field
 
 import clip_posts
 import member_keys
@@ -19,6 +19,11 @@ OUTPUT_DIR = "output"
 class Keys(BaseModel):
     access_key: str = Field(min_length=1, max_length=member_keys.MAX_LEN)
     secret_key: str = Field(min_length=1, max_length=member_keys.MAX_LEN)
+
+
+class Edit(BaseModel):
+    at: AwareDatetime
+    text: str | None = Field(None, max_length=10000)
 
 
 def _require_member(request):
@@ -91,6 +96,35 @@ async def schedule(request: Request, status: Literal["pending", "success", "erro
     if not auth:
         return {"posts": [], "page": 1, "pages": 1}
     return await _ask(repliz_schedule.posts, auth, email, status, page, limit)
+
+
+@router.get("/api/repliz/calendar")
+async def calendar(request: Request, start: AwareDatetime, end: AwareDatetime):
+    """The caller's own posts of any status, for the board."""
+    email = _require_member(request)
+    auth = repliz_social.team_auth()
+    if not auth:
+        return {"posts": []}
+    return await _ask(repliz_schedule.between, auth, email, start, end)
+
+
+def _twins(post_id):
+    return clip_posts.twins(OUTPUT_DIR, repliz_schedule.request_id(post_id))
+
+
+@router.post("/api/repliz/schedule/{post_id}/retry")
+async def retry_post(post_id: str, request: Request):
+    email = _require_member(request)
+    await _ask(repliz_schedule.retry, _require_auth(), email, post_id, _twins(post_id))
+    return {"retried": True}
+
+
+@router.put("/api/repliz/schedule/{post_id}")
+async def edit_post(post_id: str, body: Edit, request: Request):
+    email = _require_member(request)
+    at = await _ask(repliz_schedule.edit, _require_auth(), email, post_id, body.at, body.text, _twins(post_id))
+    await asyncio.to_thread(clip_posts.move, OUTPUT_DIR, repliz_schedule.request_id(post_id), at)
+    return {"at": at}
 
 
 @router.delete("/api/repliz/schedule/{post_id}")

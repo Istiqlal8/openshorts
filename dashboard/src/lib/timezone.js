@@ -1,8 +1,8 @@
 // The team works in Indonesia: these are the only zones offered and shown.
 export const TIMEZONES = [
-  { value: 'Asia/Jakarta', label: 'WIB' },
-  { value: 'Asia/Makassar', label: 'WITA' },
-  { value: 'Asia/Jayapura', label: 'WIT' },
+  { value: 'Asia/Jakarta', label: 'WIB', offset: 7 },
+  { value: 'Asia/Makassar', label: 'WITA', offset: 8 },
+  { value: 'Asia/Jayapura', label: 'WIT', offset: 9 },
 ];
 
 function detect() {

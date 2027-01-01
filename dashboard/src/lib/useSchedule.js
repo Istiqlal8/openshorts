@@ -1,5 +1,6 @@
 import { useState, useEffect, useRef } from 'react';
 import { apiJson } from './api';
+import { confirmDelete, deletePosts } from './schedulePosts';
 
 export const PAGE_SIZE = 20;
 
@@ -36,16 +37,9 @@ export default function useSchedule() {
   });
 
   const cancel = async (ids) => {
-    if (!window.confirm(ids.length > 1 ? `Cancel ${ids.length} posts?` : 'Cancel this post?')) return;
+    if (!confirmDelete(ids)) return;
     setBusy(true);
-    let failed = '';
-    for (const id of ids) {
-      try {
-        await apiJson(`/api/repliz/schedule/${id}`, { method: 'DELETE' });
-      } catch (e) {
-        failed = e?.detail || 'Could not cancel. Try again.';
-      }
-    }
+    const failed = await deletePosts(ids);
     setSelected(new Set());
     await load();
     if (failed) setError(failed);

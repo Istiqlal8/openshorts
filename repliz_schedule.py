@@ -2,26 +2,63 @@
 
 Blocking, like repliz_social: call through ``asyncio.to_thread``.
 """
-from repliz_social import (PREFIX, ReplizError, _accounts, _call, _id,
-                           _is_owned_by, _name)
+from datetime import datetime, timezone
+
+from repliz_social import (PREFIX, ReplizError, _accounts, _call, _caption, _id,
+                           _is_owned_by, _name, _options, _publish_at)
+
+MAX_DAYS = 62  # a month on the board, with room for its edges
+_MEDIA = ("type", "url", "thumbnail", "customThumbnail", "alt")
 
 
 def _view(post, names) -> dict:
     media = (post.get("medias") or [{}])[0]
+    account = post.get("account") or {}
     return {"id": post["_id"], "at": post.get("scheduleAt"),
+            "status": post.get("status"), "picture": account.get("picture"),
             "text": post.get("description") or post.get("title") or "",
-            "platform": (post.get("account") or {}).get("type"),
+            "platform": account.get("type"),
             "account": names.get(post.get("accountId"), ""),
             "video": media.get("url"), "thumbnail": media.get("thumbnail"),
             "url": post.get("postUrl"), "error": post.get("errorMessage")}
 
 
+def _own_accounts(auth, email) -> dict:
+    """{id: name}. A lost login still has posts waiting, and those are about to
+    fail."""
+    return {a["_id"]: _name(a) for a in _accounts(auth, connected_only=False)
+            if _is_owned_by(a, email)}
+
+
+def _every(auth, accounts, **filters) -> list:
+    """All the posts of ``accounts``, over every page."""
+    rows, page, pages = [], 1, 1
+    while page <= pages:
+        data = _call(auth, "GET", "/schedule", params={
+            "page": page, "limit": 100, "accountIds[]": list(accounts), **filters})
+        rows += data.get("docs") or []
+        pages = data.get("totalPages") or 1
+        page += 1
+    # Checked again here: the filter is Repliz's, the promise is ours.
+    return [p for p in rows if p.get("accountId") in accounts]
+
+
+def between(auth, email, start, end) -> dict:
+    """The member's posts of any status from ``start`` to ``end``, earliest
+    first."""
+    if not 0 <= (end - start).days <= MAX_DAYS:
+        raise ReplizError(400, f"Pick at most {MAX_DAYS} days.")
+    names = _own_accounts(auth, email)
+    if not names:  # an empty filter would list the whole workspace
+        return {"posts": []}
+    rows = _every(auth, names, fromDate=start.isoformat(), toDate=end.isoformat())
+    return {"posts": [_view(p, names) for p in rows]}
+
+
 def posts(auth, email, status, page, limit) -> dict:
     """One page of the member's posts: the next to go out first, or for ended
     ones the latest first."""
-    # A lost login still has posts waiting, and those are about to fail.
-    names = {a["_id"]: _name(a) for a in _accounts(auth, connected_only=False)
-             if _is_owned_by(a, email)}
+    names = _own_accounts(auth, email)
     if not names:  # an empty filter would list the whole workspace
         return {"posts": [], "page": 1, "pages": 1}
 
@@ -49,25 +86,61 @@ def taken_clips(auth, email, profile, rows) -> list:
     account = _call(auth, "GET", f"/account/{_id(profile.partition('.')[0])}")
     if not _is_owned_by(account, email):
         raise ReplizError(403, "That account is not yours. Pick one of your own accounts.")
-    live, page, pages = set(), 1, 1
-    while page <= pages:
-        data = _call(auth, "GET", "/schedule", params={
-            "page": page, "limit": 100, "accountIds[]": [account["_id"]]})
-        live |= {request_id(p["_id"]) for p in data.get("docs") or []
-                 if p.get("accountId") == account["_id"] and p.get("status") != "error"}
-        pages = data.get("totalPages") or 1
-        page += 1
+    live = _live(auth, account["_id"])
     return sorted({r["clip"] for r in rows if r["id"] in live})
 
 
-def cancel(auth, email, post_id) -> None:
+def _live(auth, account_id) -> set:
+    return {request_id(p["_id"]) for p in _every(auth, [account_id])
+            if p.get("status") != "error"}
+
+
+def _own_post(auth, email, post_id, *statuses) -> tuple:
+    """The post and its account, when it is the member's and still one of
+    ``statuses``."""
     post = _call(auth, "GET", f"/schedule/{_id(post_id)}")
     account = _call(auth, "GET", f"/account/{_id(post['accountId'])}")
     if not _is_owned_by(account, email):
         raise ReplizError(404, "Unknown Repliz account or post.")
-    if post.get("status") != "pending":
+    if post.get("status") not in statuses:
         raise ReplizError(409, "That post has already gone out.")
+    return post, account
+
+
+def _refuse_double(auth, post, twins) -> None:
+    """A failed post may not come back once its clip was sent to the same
+    account again. ``twins``: the clip's other posts."""
+    if post["status"] == "error" and twins and _live(auth, post["accountId"]) & set(twins):
+        raise ReplizError(409, "This clip is already scheduled or posted on that account.")
+
+
+def cancel(auth, email, post_id) -> None:
+    _own_post(auth, email, post_id, "pending", "error")
     _call(auth, "DELETE", f"/schedule/{_id(post_id)}")
+
+
+def retry(auth, email, post_id, twins) -> None:
+    post, _ = _own_post(auth, email, post_id, "error")
+    _refuse_double(auth, post, twins)
+    _call(auth, "PUT", f"/schedule/{_id(post_id)}/retry")
+
+
+def edit(auth, email, post_id, at, text, twins) -> str:
+    """Move a post that has not gone out, and change its caption unless ``text``
+    is None. Returns the new time."""
+    post, account = _own_post(auth, email, post_id, "pending", "error")
+    if at <= datetime.now(timezone.utc):
+        raise ReplizError(400, "Pick a time in the future.")
+    _refuse_double(auth, post, twins)
+    publish_at = _publish_at(at.isoformat(), None)
+    caption = post.get("description") or "" if text is None else _caption(account["type"], text)
+    _call(auth, "PUT", f"/schedule/{_id(post_id)}", json={
+        "title": post.get("title") or "", "description": caption, "type": post["type"],
+        "topic": post.get("topic") or "", "replies": [],
+        "medias": [{k: m[k] for k in _MEDIA if k in m} for m in post["medias"]],
+        "additionalInfo": post.get("additionalInfo") or _options(auth, account, ""),
+        "scheduleAt": publish_at})
+    return publish_at
 
 
 def request_id(post_id) -> str:

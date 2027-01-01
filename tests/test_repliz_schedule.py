@@ -1,5 +1,7 @@
 """The Schedule menu: a member sees and cancels only their own Repliz posts."""
 import asyncio
+import json
+from datetime import datetime, timedelta, timezone
 from types import SimpleNamespace
 
 import httpx
@@ -26,12 +28,14 @@ POSTS += [{"_id": "x1", "accountId": "b1", "status": "pending"}, {"_id": "d1", "
 
 @pytest.fixture
 def api(monkeypatch, tmp_path):
-    calls = []
+    calls, bodies = [], []
 
     def handler(request):
         path, q = request.url.path.removeprefix("/public"), request.url.params
         calls.append((request.method, path, q))
-        if request.method == "DELETE":
+        if request.method == "PUT":
+            bodies.append(json.loads(request.content or "null"))
+        if request.method in ("DELETE", "PUT"):
             return httpx.Response(204)
         if path == "/account":
             return httpx.Response(200, json={"docs": list(ACCOUNTS.values()), "totalPages": 1})
@@ -55,7 +59,7 @@ def api(monkeypatch, tmp_path):
     app = FastAPI()
     app.include_router(repliz_routes.router)
     client = TestClient(app, headers={"x-test": ME})
-    client.calls = calls
+    client.calls, client.bodies = calls, bodies
     return client
 
 
@@ -92,6 +96,72 @@ def test_cancel_refuses_another_members_or_a_published_post(api, post, code):
     assert not [c for c in api.calls if c[0] == "DELETE"]
 
 
+MONTH = {"start": "2027-01-01T00:00:00+07:00", "end": "2027-01-31T23:59:59+07:00"}
+
+
+def test_board_shows_own_posts_of_every_status(api):
+    assert ids(api.get("/api/repliz/calendar", params=MONTH)) == ["p1", "p2", "p3"]
+    q = api.calls[-1][2]
+    assert (q["fromDate"], "status" in q) == ("2027-01-01T00:00:00+07:00", False)
+
+
+def test_board_without_accounts_never_asks_for_the_whole_workspace(api):
+    resp = api.get("/api/repliz/calendar", params=MONTH, headers={"x-test": "baru@x.com"})
+    assert (ids(resp), [c for c in api.calls if c[1] == "/schedule"]) == ([], [])
+
+
+@pytest.fixture
+def failed(monkeypatch, tmp_path):
+    """p1 failed; its clip is also in p2."""
+    monkeypatch.setitem(POSTS[0], "status", "error")
+    monkeypatch.setitem(POSTS[0], "type", "video")
+    (tmp_path / "job").mkdir()
+    for post in ("p1", "p2"):
+        clip_posts.record(str(tmp_path / "job"), 0, f"repliz:{post}", "tiktok", "t")
+    return str(tmp_path)
+
+
+def test_retry_sends_a_failed_post_again(api, failed):
+    clip_posts.forget(failed, "repliz:p2")
+    assert api.post("/api/repliz/schedule/p1/retry").status_code == 200
+    assert api.calls[-1][:2] == ("PUT", "/schedule/p1/retry")
+
+
+def test_a_failed_post_does_not_come_back_once_its_clip_went_out_again(api, failed):
+    edit = {"at": "2099-01-01T12:00:00+07:00"}
+    assert api.post("/api/repliz/schedule/p1/retry").status_code == 409
+    assert api.put("/api/repliz/schedule/p1", json=edit).status_code == 409
+    assert api.bodies == []
+
+
+@pytest.mark.parametrize("post, code", [("x1", 404), ("p2", 409), ("d1", 409)])
+def test_retry_refuses_another_members_or_a_post_that_did_not_fail(api, post, code):
+    assert api.post(f"/api/repliz/schedule/{post}/retry").status_code == code
+    assert api.bodies == []
+
+
+def _soon():
+    return (datetime.now(timezone.utc) + timedelta(hours=5)).replace(microsecond=0)
+
+
+def test_edit_moves_the_post_and_keeps_the_rest(api, failed):
+    clip_posts.forget(failed, "repliz:p2")
+    at = _soon()
+    assert api.put("/api/repliz/schedule/p1", json={"at": at.isoformat()}).status_code == 200
+    body = api.bodies[0]
+    assert (body["scheduleAt"], body["description"], body["medias"]) == (
+        at.isoformat(), "teks 1", [{"url": "https://cdn/v.mp4"}])
+    assert clip_posts.rows(f"{failed}/job")[0]["at"] == at.isoformat()
+
+
+@pytest.mark.parametrize("post, at, code", [
+    ("x1", "2099-01-01T12:00:00Z", 404), ("d1", "2099-01-01T12:00:00Z", 409),
+    ("p2", "2020-01-01T12:00:00Z", 400), ("p2", "2099-01-01T12:00:00", 422)])
+def test_edit_refuses(api, post, at, code):
+    assert api.put(f"/api/repliz/schedule/{post}", json={"at": at}).status_code == code
+    assert api.bodies == []
+
+
 def test_clip_carries_only_its_own_posts(tmp_path):
     clip_posts.record(str(tmp_path), 1, "repliz:p1", "tiktok", "t")
     clips = clip_posts.with_posts({"clips": [{}, {}]}, str(tmp_path))["clips"]
@@ -113,8 +183,13 @@ def test_a_failed_post_can_be_sent_again(api, monkeypatch):
 
 
 @pytest.fixture
-def send(api, tmp_path, monkeypatch):
-    app = pytest.importorskip("app")
+def app_module():
+    return pytest.importorskip("app")  # before `api` replaces httpx.Client
+
+
+@pytest.fixture
+def send(app_module, api, tmp_path, monkeypatch):
+    app = app_module
     monkeypatch.setattr(app, "OUTPUT_DIR", str(tmp_path))
     (tmp_path / "job").mkdir()
     sent = []

@@ -34,14 +34,36 @@ def record(job_dir, clip_index, request_id, platform, at):
                                      "platform": platform, "at": at}])
 
 
-def forget(output_dir, request_id):
-    """Drop a post that was cancelled, whichever job it came from."""
+def _jobs(output_dir):
+    return glob.glob(os.path.join(glob.escape(output_dir), "*", FILE))
+
+
+def _change(output_dir, request_id, change):
+    """Rewrite the row of a post, whichever job it came from; None drops it."""
     with _lock:
-        for path in glob.glob(os.path.join(glob.escape(output_dir), "*", FILE)):
+        for path in _jobs(output_dir):
             rows = _read(path)
-            kept = [r for r in rows if r["id"] != request_id]
-            if len(kept) != len(rows):
-                _write(path, kept)
+            if any(r["id"] == request_id for r in rows):
+                new = [change(r) if r["id"] == request_id else r for r in rows]
+                _write(path, [r for r in new if r])
+
+
+def forget(output_dir, request_id):
+    _change(output_dir, request_id, lambda row: None)
+
+
+def move(output_dir, request_id, at):
+    _change(output_dir, request_id, lambda row: {**row, "at": at})
+
+
+def twins(output_dir, request_id) -> list:
+    """The other posts of the same clip."""
+    for path in _jobs(output_dir):
+        rows = _read(path)
+        clip = next((r["clip"] for r in rows if r["id"] == request_id), None)
+        if clip is not None:
+            return [r["id"] for r in rows if r["clip"] == clip and r["id"] != request_id]
+    return []
 
 
 def with_posts(result, job_dir):
