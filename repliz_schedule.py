@@ -40,6 +40,26 @@ def posts(auth, email, status, page, limit) -> dict:
             "page": page, "pages": pages}
 
 
+def taken_clips(auth, email, profile, rows) -> list:
+    """Which clips (``clip_posts`` rows) already wait or went out on the account
+    of ``profile``. Asked live: a post that failed, or was deleted in Repliz,
+    does not hold its clip back."""
+    if not rows:
+        return []
+    account = _call(auth, "GET", f"/account/{_id(profile.partition('.')[0])}")
+    if not _is_owned_by(account, email):
+        raise ReplizError(403, "That account is not yours. Pick one of your own accounts.")
+    live, page, pages = set(), 1, 1
+    while page <= pages:
+        data = _call(auth, "GET", "/schedule", params={
+            "page": page, "limit": 100, "accountIds[]": [account["_id"]]})
+        live |= {request_id(p["_id"]) for p in data.get("docs") or []
+                 if p.get("accountId") == account["_id"] and p.get("status") != "error"}
+        pages = data.get("totalPages") or 1
+        page += 1
+    return sorted({r["clip"] for r in rows if r["id"] in live})
+
+
 def cancel(auth, email, post_id) -> None:
     post = _call(auth, "GET", f"/schedule/{_id(post_id)}")
     account = _call(auth, "GET", f"/account/{_id(post['accountId'])}")

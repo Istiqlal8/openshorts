@@ -17,6 +17,10 @@ def _read(path):
         return []
 
 
+def rows(job_dir) -> list:
+    return _read(os.path.join(job_dir, FILE))
+
+
 def _write(path, rows):
     with open(path + ".tmp", "w") as f:
         json.dump(rows, f)

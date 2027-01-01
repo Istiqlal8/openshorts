@@ -35,6 +35,7 @@ import product_videos
 import clip_posts
 import job_cancel
 import member_keys
+import repliz_schedule
 import repliz_social
 import gemini_tts
 import tts_voice
@@ -6556,6 +6557,40 @@ async def set_clip_product(req: ClipProductRequest, request: Request):
     return {"product": choice, "video_url": f"/videos/{req.job_id}/{os.path.basename(path)}"}
 
 
+_posts_in_flight: set = set()  # (job, clip, profile) being sent right now
+
+
+async def _post_once(request, req, profile, publish):
+    """Send a clip to a Repliz account, never twice to the same one."""
+    job_dir = os.path.join(OUTPUT_DIR, req.job_id)
+    key = (req.job_id, req.clip_index, profile)
+    double = HTTPException(status_code=409, detail="This clip is already scheduled or posted on that account.")
+    if key in _posts_in_flight:
+        raise double
+    _posts_in_flight.add(key)
+    try:
+        rows = [r for r in clip_posts.rows(job_dir) if r["clip"] == req.clip_index]
+        if await _zernio(repliz_schedule.taken_clips, repliz_social.auth_for(request),
+                         team_identity.member_email(request), profile, rows):
+            raise double
+        sent = await publish()
+        clip_posts.record(job_dir, req.clip_index, sent["request_id"], req.platforms[0], sent["publish_at"])
+        return sent
+    finally:
+        _posts_in_flight.discard(key)
+
+
+@app.get("/api/jobs/{job_id}/taken-clips")
+async def taken_clips(job_id: str, profile: str, request: Request):
+    """Clips of this job that the Repliz account already has."""
+    auth = repliz_social.auth_for(request)
+    if not auth or not repliz_social.is_repliz(profile) or _job_record(job_id) is None:
+        return {"clips": []}
+    rows = clip_posts.rows(os.path.join(OUTPUT_DIR, job_id))
+    return {"clips": await _zernio(repliz_schedule.taken_clips, auth,
+                                   team_identity.member_email(request), profile, rows)}
+
+
 @app.post("/api/social/post")
 async def post_to_socials(req: SocialPostRequest, request: Request):
     await _ensure_job_files(req.job_id, request)
@@ -6608,13 +6643,12 @@ async def post_to_socials(req: SocialPostRequest, request: Request):
 
         if not BILLING_ENABLED:
             yt_title = youtube_title(req.title or clip.get('video_title_for_youtube_short', final_title))
-            sent = await _zernio(_publisher(request, upload_key, post_user), req.platforms,
-                                 file_path, final_description, yt_title,
-                                 req.scheduled_date, req.timezone)
+            publish = functools.partial(
+                _zernio, _publisher(request, upload_key, post_user), req.platforms,
+                file_path, final_description, yt_title, req.scheduled_date, req.timezone)
             if repliz_social.is_repliz(post_user):
-                clip_posts.record(os.path.join(OUTPUT_DIR, req.job_id), req.clip_index,
-                                  sent["request_id"], req.platforms[0], sent["publish_at"])
-            return sent
+                return await _post_once(request, req, post_user, publish)
+            return await publish()
 
         # Prepare form data
         url = "https://api.upload-post.com/api/upload"

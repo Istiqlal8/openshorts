@@ -1,4 +1,7 @@
 """The Schedule menu: a member sees and cancels only their own Repliz posts."""
+import asyncio
+from types import SimpleNamespace
+
 import httpx
 import pytest
 from fastapi import FastAPI
@@ -6,6 +9,7 @@ from fastapi.testclient import TestClient
 
 import clip_posts
 import repliz_routes
+import repliz_schedule
 import repliz_social as r
 import team_identity
 
@@ -92,3 +96,46 @@ def test_clip_carries_only_its_own_posts(tmp_path):
     clip_posts.record(str(tmp_path), 1, "repliz:p1", "tiktok", "t")
     clips = clip_posts.with_posts({"clips": [{}, {}]}, str(tmp_path))["clips"]
     assert [len(c["posts"]) for c in clips] == [0, 1]
+
+
+def _rows(*pairs):
+    return [{"clip": c, "id": f"repliz:{i}"} for c, i in pairs]
+
+
+def test_taken_clips_ignores_deleted_posts_and_other_accounts(api):
+    rows = _rows((0, "p1"), (1, "gone"), (2, "x1"))
+    assert repliz_schedule.taken_clips(("ak", "sk"), ME, "repliz:a1", rows) == [0]
+
+
+def test_a_failed_post_can_be_sent_again(api, monkeypatch):
+    monkeypatch.setitem(POSTS[0], "status", "error")
+    assert repliz_schedule.taken_clips(("ak", "sk"), ME, "repliz:a1", _rows((0, "p1"))) == []
+
+
+@pytest.fixture
+def send(api, tmp_path, monkeypatch):
+    app = pytest.importorskip("app")
+    monkeypatch.setattr(app, "OUTPUT_DIR", str(tmp_path))
+    (tmp_path / "job").mkdir()
+    sent = []
+
+    async def publish():
+        await asyncio.sleep(0.05)
+        sent.append(1)
+        return {"request_id": "repliz:p1", "publish_at": "2027-01-01T05:00:00Z"}
+
+    req = SimpleNamespace(job_id="job", clip_index=0, platforms=["tiktok"])
+    request = SimpleNamespace(headers={"x-test": ME})
+    return sent, lambda: app._post_once(request, req, "repliz:a1", publish)
+
+
+@pytest.mark.parametrize("together", [True, False])
+def test_a_clip_never_goes_twice_to_the_same_account(send, together):
+    sent, post = send
+
+    async def go():
+        if together:
+            return await asyncio.gather(post(), post(), return_exceptions=True)
+        return [await post(), *await asyncio.gather(post(), return_exceptions=True)]
+    second = asyncio.run(go())[1]
+    assert (len(sent), second.status_code) == (1, 409)

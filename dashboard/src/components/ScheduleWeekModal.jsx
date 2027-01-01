@@ -1,6 +1,6 @@
 import React, { useState, useMemo } from 'react';
 import { Loader2, Calendar, CheckCircle, AlertCircle, Video, Instagram, Youtube, ChevronLeft, ChevronRight, Circle, ExternalLink } from 'lucide-react';
-import { apiFetch } from '../lib/api';
+import { apiFetch, apiJson } from '../lib/api';
 import { ALL_IN_ONE_DAY, buildSchedule, clockTime, localDateTime } from '../lib/clipSchedule';
 import Modal from './ui/Modal';
 import SegmentedControl from './ui/SegmentedControl';
@@ -62,9 +62,21 @@ export default function ScheduleWeekModal({ isOpen, onClose, clips, jobId, uploa
     const [perDay, setPerDay] = useState(ALL_IN_ONE_DAY);
     const [gapMinutes, setGapMinutes] = useState(60);
 
+    // Clips this account already has are left out (null: still asking).
+    const [taken, setTaken] = useState([]);
+    React.useEffect(() => {
+        if (!isOpen || !isRepliz(uploadUserId)) { setTaken([]); return undefined; }
+        let stale = false;
+        setTaken(null);
+        apiJson(`/api/jobs/${jobId}/taken-clips?${new URLSearchParams({ profile: uploadUserId })}`)
+            .then((d) => { if (!stale) setTaken(d.clips); })
+            .catch(() => { if (!stale) setTaken([]); }); // the server still refuses a double
+        return () => { stale = true; };
+    }, [isOpen, jobId, uploadUserId]);
+
     const schedule = useMemo(
-        () => buildSchedule(clips, { startOffset, time, perDay, gapMinutes }),
-        [clips, startOffset, time, perDay, gapMinutes]
+        () => buildSchedule(clips, { startOffset, time, perDay, gapMinutes, skip: taken || [] }),
+        [clips, startOffset, time, perDay, gapMinutes, taken]
     );
 
     const [scheduling, setScheduling] = useState(false);
@@ -160,7 +172,7 @@ export default function ScheduleWeekModal({ isOpen, onClose, clips, jobId, uploa
             {!done ? (
                 <button
                     onClick={handleScheduleAll}
-                    disabled={scheduling || !time || !canPost || selectedPlatforms.length === 0}
+                    disabled={scheduling || !taken || schedule.length === 0 || !time || !canPost || selectedPlatforms.length === 0}
                     className="btn-primary flex-1"
                 >
                     {scheduling ? (
@@ -171,7 +183,7 @@ export default function ScheduleWeekModal({ isOpen, onClose, clips, jobId, uploa
                     ) : (
                         <>
                             <Calendar size={16} />
-                            schedule {clips?.length || 0} clips
+                            schedule {schedule.length} clips
                         </>
                     )}
                 </button>
@@ -198,7 +210,7 @@ export default function ScheduleWeekModal({ isOpen, onClose, clips, jobId, uploa
             size="md"
             footer={footer}
         >
-            <p className="readout mb-4">{clips?.length || 0} CLIPS</p>
+            <p className="readout mb-4">{schedule.length} CLIPS{taken?.length > 0 && ` · ${taken.length} already scheduled`}</p>
 
             {!canPost && (
                 <div className="mb-4 p-3 bg-warn/10 text-warn text-xs rounded-input flex items-start gap-2">

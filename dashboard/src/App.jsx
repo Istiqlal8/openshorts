@@ -1358,8 +1358,8 @@ function App() {
     // Cloud only: it runs on the managed pipeline and the Upload-Post connection.
     ...(billingEnabled ? [{ id: 'autopilot', ord: '02', icon: Rocket, label: 'Autopilot', short: 'autopilot', isNew: true }] : []),
     // Self-host only: many links into the server queue at once.
-    ...(!billingEnabled ? [{ id: 'batch', ord: '02', icon: Layers, label: 'Batch', short: 'batch' }] : []),
-    ...(!billingEnabled ? [{ id: 'results', ord: '02', icon: History, label: 'Results', short: 'results' }] : []),
+    ...(!billingEnabled ? [{ id: 'batch', ord: '02', icon: Layers, label: 'Batch', short: 'batch', primary: true }] : []),
+    ...(!billingEnabled ? [{ id: 'results', ord: '02', icon: History, label: 'Results', short: 'results', primary: true }] : []),
     ...(!billingEnabled ? [{ id: 'schedule', ord: '02', icon: Calendar, label: 'Schedule', short: 'schedule', primary: true }] : []),
     ...(!billingEnabled ? [{ id: 'products', ord: '02', icon: Package, label: 'Products', short: 'products' }] : []),
     ...(!billingEnabled ? [{ id: 'team', ord: '07', icon: Users, label: 'Team', short: 'team' }] : []),
@@ -1367,7 +1367,7 @@ function App() {
       { id: 'saasshorts', ord: '03', icon: Sparkles, label: 'AI Shorts', short: 'ai shorts', byok: true, primary: true },
       { id: 'ai-agent', ord: '04', icon: Bot, label: 'AI Agent', short: 'agent', byok: true },
     ] : []),
-    { id: 'ugc-gallery', ord: '05', icon: LayoutGrid, label: 'UGC Gallery', short: 'gallery', primary: true },
+    ...(billingEnabled ? [{ id: 'ugc-gallery', ord: '05', icon: LayoutGrid, label: 'UGC Gallery', short: 'gallery', primary: true }] : []),
     ...(billingEnabled ? [{ id: 'thumbnails', ord: '06', icon: Image, label: 'YouTube Studio', short: 'studio', primary: true }] : []),
     ...(billingEnabled && isSignedIn ? [{ id: 'history', ord: '07', icon: History, label: 'History', short: 'history' }] : []),
     { id: 'settings', ord: '08', icon: Settings, label: 'Settings', short: 'settings' },
@@ -1782,6 +1782,7 @@ function App() {
                 </>
               )}
 
+              {billingEnabled && (<>
               <div className="card p-4 sm:p-6 mt-8">
                 <div className="flex flex-wrap items-center justify-between gap-2 mb-4">
                   <div className="flex items-center gap-3">
@@ -1839,7 +1840,6 @@ function App() {
                 </div>
               </div>
 
-              {billingEnabled && (
               <div className="card p-4 sm:p-6 mt-8">
                 <div className="flex flex-wrap items-center justify-between gap-2 mb-4">
                   <div className="flex items-center gap-3">
@@ -1897,7 +1897,7 @@ function App() {
                   </div>
                 </div>
               </div>
-              )}
+              </>)}
             </div>
           )}
 
