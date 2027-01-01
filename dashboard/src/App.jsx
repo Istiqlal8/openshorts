@@ -1468,9 +1468,9 @@ function App() {
         })}
       </nav>
 
-      <div className="p-4 border-t border-rule space-y-1">
+      {billingEnabled && <div className="p-4 border-t border-rule space-y-1">
         <NavFooterLinks collapsed />
-      </div>
+      </div>}
     </div>
   );
 
@@ -1531,9 +1531,9 @@ function App() {
           })}
         </nav>
 
-        <div className="px-3 py-3 border-t border-rule space-y-0.5 safe-bottom shrink-0">
+        {billingEnabled && <div className="px-3 py-3 border-t border-rule space-y-0.5 safe-bottom shrink-0">
           <NavFooterLinks />
-        </div>
+        </div>}
       </div>
     </div>
   );
@@ -2251,7 +2251,7 @@ function App() {
 
                 {/* The render is dead time: the user is watching a progress bar
                     with nothing to do, so this is where the one star ask goes. */}
-                {status === 'processing' && (
+                {status === 'processing' && billingEnabled && (
                   <div className="my-3">
                     <StarBanner message="Got a minute while this renders?" />
                   </div>

@@ -79,6 +79,7 @@ function DeletedView() {
 }
 
 function Root() {
+  const { billingEnabled, loading } = useAuth();
   const resolveView = () => {
     const hash = window.location.hash || '';
     if (hash.startsWith('#/auth/')) return 'auth';       // AuthContext consumes then redirects
@@ -119,6 +120,9 @@ function Root() {
     return <div className="min-h-screen flex items-center justify-center bg-background text-zinc-400">Signing you in…</div>;
   }
   if (view === 'app') return <App />;
+  // The landing sells the hosted product: a self-hosted team goes straight in.
+  if (loading) return <div className="min-h-screen bg-paper" />;
+  if (!billingEnabled) return <App />;
   return <Landing onLaunchApp={handleLaunchApp} />;
 }
 
