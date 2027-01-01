@@ -1839,6 +1839,7 @@ function App() {
                 </div>
               </div>
 
+              {billingEnabled && (
               <div className="card p-4 sm:p-6 mt-8">
                 <div className="flex flex-wrap items-center justify-between gap-2 mb-4">
                   <div className="flex items-center gap-3">
@@ -1896,6 +1897,7 @@ function App() {
                   </div>
                 </div>
               </div>
+              )}
             </div>
           )}
 
