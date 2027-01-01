@@ -13,7 +13,8 @@ export default defineConfig({
   // seo() runs on build only. It injects the crawler-visible homepage content
   // into #root and emits the static /alternatives pages, sitemap.xml and
   // llms.txt. See vite-plugin-seo.js.
-  plugins: [react(), seo()],
+  // SELF_HOST=1 (the root Dockerfile) leaves all of that out.
+  plugins: [react(), ...(process.env.SELF_HOST === '1' ? [] : [seo()])],
   // The free tools (/youtube-transcript-generator and friends) are static
   // pages emitted by seo(); their behaviour ships as small standalone entries
   // with no React in them. vite-plugin-seo.js finds each entry's hashed file

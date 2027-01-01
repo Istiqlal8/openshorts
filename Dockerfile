@@ -71,7 +71,7 @@ WORKDIR /dashboard
 COPY dashboard/package.json dashboard/package-lock.json* ./
 RUN npm ci --no-audit --no-fund
 COPY dashboard/ ./
-RUN npm run build
+RUN SELF_HOST=1 npm run build
 
 FROM python:3.11-slim
 

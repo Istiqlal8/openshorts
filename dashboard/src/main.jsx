@@ -10,6 +10,7 @@ import LoginModal from './components/LoginModal'
 import { readPendingPlan } from './lib/pendingPlan'
 import { applyConsent } from './lib/consent'
 import CookieBanner from './components/CookieBanner'
+import UpdateNotice from './components/UpdateNotice'
 
 const App = lazy(() => import('./App.jsx'))
 const Legal = lazy(() => import('./Legal.jsx'))
@@ -141,6 +142,7 @@ createRoot(document.getElementById('root')).render(
         <Root />
       </Suspense>
       <CookieBanner />
+      <UpdateNotice />
     </AuthProvider>
   </StrictMode>,
 )
