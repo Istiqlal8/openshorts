@@ -8,7 +8,7 @@ from typing import Literal, get_args
 
 from pydantic import BaseModel, Field
 
-from repliz_social import _call
+from repliz_social import ReplizError, _call
 
 COUNTRY = "ID"
 Period = Literal["1DAY", "7DAY", "30DAY", "90DAY"]
@@ -40,8 +40,18 @@ def trending(auth, period, genre) -> list:
             if track.get("id")]  # some come without one, and cannot be posted
 
 
+def _steady(auth, period, genre) -> list:
+    """Asked twice: with a dozen charts, one lost connection would fail a search."""
+    try:
+        return trending(auth, period, genre)
+    except ReplizError as e:
+        if e.status_code < 500:
+            raise
+        return trending(auth, period, genre)
+
+
 def every_genre(auth, period) -> list:
     """The charts of all genres as one list: "ALL" is only the top 100."""
     with ThreadPoolExecutor(4) as pool:
-        charts = pool.map(lambda genre: trending(auth, period, genre), get_args(Genre))
+        charts = pool.map(lambda genre: _steady(auth, period, genre), get_args(Genre))
         return list({track["id"]: track for chart in charts for track in chart}.values())

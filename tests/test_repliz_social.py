@@ -8,6 +8,7 @@ from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
 import member_keys
+import repliz_music
 import repliz_routes
 import repliz_social as r
 import team_identity
@@ -244,3 +245,16 @@ def test_music_needs_a_signed_in_member(connected):
 def test_music_search_asks_every_genre_once_per_track(connected):
     tracks = connected.get("/api/repliz/music", params={"every": True}).json()["tracks"]
     assert [t["id"] for t in tracks] == ["76"]
+
+
+def test_music_search_survives_one_lost_connection(monkeypatch):
+    calls = []
+
+    def flaky(auth, period, genre):
+        calls.append(genre)
+        if calls.count(genre) == 1:
+            raise r.ReplizError(502, "lost")
+        return [{"id": genre}]
+
+    monkeypatch.setattr(repliz_music, "trending", flaky)
+    assert len(repliz_music.every_genre(AUTH, "7DAY")) == len(set(calls))
