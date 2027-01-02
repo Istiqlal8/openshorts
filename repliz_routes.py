@@ -46,6 +46,11 @@ def _require_auth():
     return auth
 
 
+def _disconnected():
+    """``saved``: the keys are still here, so one click connects again."""
+    return {"connected": False, "saved": bool(repliz_social.saved_auth()), "accounts": [], "unassigned": []}
+
+
 async def _ask(fn, *args):
     try:
         return await asyncio.to_thread(fn, *args)
@@ -59,7 +64,7 @@ async def repliz_state(request: Request):
     email = _require_member(request)
     auth = repliz_social.team_auth()
     if not auth:
-        return {"connected": False, "accounts": [], "unassigned": []}
+        return _disconnected()
     return {"connected": True, **await _ask(repliz_social.overview, auth, email)}
 
 
@@ -69,7 +74,19 @@ async def connect_repliz(body: Keys, request: Request):
     email = _require_member(request)
     auth = (body.access_key.strip(), body.secret_key.strip())
     state = await _ask(repliz_social.overview, auth, email)
-    member_keys.put(repliz_social.TEAM, {"repliz_key": auth[0], "repliz_secret": auth[1]})
+    member_keys.put(repliz_social.TEAM, {"repliz_key": auth[0], "repliz_secret": auth[1], "repliz_off": ""})
+    return {"connected": True, **state}
+
+
+@router.post("/api/repliz/reconnect")
+async def reconnect_repliz(request: Request):
+    """Connect again with the keys kept by a disconnect."""
+    email = _require_member(request)
+    auth = repliz_social.saved_auth()
+    if not auth:
+        raise HTTPException(status_code=400, detail="Enter the Repliz keys first.")
+    state = await _ask(repliz_social.overview, auth, email)
+    member_keys.put(repliz_social.TEAM, {"repliz_off": ""})
     return {"connected": True, **state}
 
 
@@ -154,6 +171,7 @@ async def cancel_post(post_id: str, request: Request):
 
 @router.delete("/api/repliz")
 async def disconnect_repliz(request: Request):
+    """Stops posting through Repliz for the team; the keys stay for a reconnect."""
     _require_member(request)
-    member_keys.put(repliz_social.TEAM, {"repliz_key": "", "repliz_secret": ""})
-    return {"connected": False, "accounts": [], "unassigned": []}
+    member_keys.put(repliz_social.TEAM, {"repliz_off": "1"})
+    return _disconnected()

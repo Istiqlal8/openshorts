@@ -52,13 +52,19 @@ def _id(value) -> str:
     return found
 
 
-def team_auth():
-    """The team's (access key, secret key), or None when not connected."""
+def saved_auth():
+    """The team's (access key, secret key), also while disconnected."""
     if not member_keys.enabled():
         return None
     keys = member_keys.get(TEAM)[1]
     pair = (keys.get("repliz_key"), keys.get("repliz_secret"))
     return pair if all(pair) else None
+
+
+def team_auth():
+    """The team's keys, or None when not connected."""
+    off = member_keys.enabled() and member_keys.get(TEAM)[1].get("repliz_off")
+    return None if off else saved_auth()
 
 
 def auth_for(request):

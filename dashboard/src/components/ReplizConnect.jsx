@@ -75,6 +75,8 @@ export default function ReplizConnect({ onChange }) {
     }
   };
 
+  const reconnect = () => send({ method: 'POST' }, '/api/repliz/reconnect');
+
   const claim = (id) => send({ method: 'POST' }, `/api/repliz/accounts/${id}/claim`);
 
   const disconnect = () => {
@@ -94,6 +96,9 @@ export default function ReplizConnect({ onChange }) {
         ? <Accounts state={state} busy={busy} onClaim={claim} onAdd={addAccount} onDisconnect={disconnect} />
         : (
           <form onSubmit={connect} className="space-y-3">
+            {state.saved && (
+              <button type="button" onClick={reconnect} disabled={busy} className="btn-primary py-2 px-4 text-sm">Reconnect</button>
+            )}
             <KeyField id="repliz-access" label="Access Key" value={accessKey} onChange={setAccessKey} />
             <KeyField id="repliz-secret" label="Secret Key" value={secretKey} onChange={setSecretKey} />
             <button type="submit" disabled={busy || !accessKey || !secretKey} className="btn-primary py-2 px-4 text-sm">

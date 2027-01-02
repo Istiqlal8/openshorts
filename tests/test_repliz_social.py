@@ -188,10 +188,21 @@ def test_new_account_link_needs_repliz_connected(client):
     assert client.post("/api/repliz/link").status_code == 400
 
 
-def test_disconnect_forgets_the_keys(client):
+def test_disconnect_stops_using_the_keys(client):
     client.put("/api/repliz", json={"access_key": "ak", "secret_key": "sk"})
-    assert client.delete("/api/repliz").json()["connected"] is False
-    assert r.team_auth() is None
+    body = client.delete("/api/repliz").json()
+    assert (body["connected"], body["saved"], r.team_auth()) == (False, True, None)
+
+
+def test_reconnect_needs_no_keys_after_a_disconnect(client):
+    client.put("/api/repliz", json={"access_key": "ak", "secret_key": "sk"})
+    client.delete("/api/repliz")
+    assert client.post("/api/repliz/reconnect").json()["connected"] is True
+    assert r.team_auth() == AUTH
+
+
+def test_reconnect_without_saved_keys_is_refused(client):
+    assert client.post("/api/repliz/reconnect").status_code == 400
 
 
 @pytest.fixture
