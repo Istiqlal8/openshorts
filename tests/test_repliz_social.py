@@ -1,6 +1,7 @@
 """Repliz publisher (repliz_social.py, repliz_routes.py) against a mocked API."""
 import json
 from datetime import datetime, timedelta, timezone
+from typing import get_args
 
 import httpx
 import pytest
@@ -66,6 +67,7 @@ def repliz(monkeypatch, tmp_path):
     monkeypatch.setattr(r.httpx, "Client",
                         lambda **kw: real(transport=httpx.MockTransport(handler), **kw))
     monkeypatch.setattr(r.video_host, "enabled", lambda: True)
+    monkeypatch.setattr(repliz_music, "_charts", {})
     monkeypatch.setattr(r.video_host, "upload", lambda path: "https://cdn.test/v.mp4")
     monkeypatch.setattr(member_keys, "KEYS_DIR", str(tmp_path))
     monkeypatch.setenv("MEMBER_KEYS_SECRET", "test-secret")
@@ -258,14 +260,42 @@ def test_music_search_asks_every_genre_once_per_track(connected):
     assert [t["id"] for t in tracks] == ["76"]
 
 
-def test_music_search_survives_one_lost_connection(monkeypatch):
-    calls = []
+@pytest.fixture
+def charts(monkeypatch):
+    """Repliz's answers by genre; a genre in ``lost`` never answers."""
+    lost, asked = set(), []
 
-    def flaky(auth, period, genre):
-        calls.append(genre)
-        if calls.count(genre) == 1:
+    def call(auth, method, path, timeout, params):
+        asked.append(params["genre"])
+        if params["genre"] in lost:
             raise r.ReplizError(502, "lost")
-        return [{"id": genre}]
+        return {"docs": [{"id": params["genre"]}]}
 
-    monkeypatch.setattr(repliz_music, "trending", flaky)
-    assert len(repliz_music.every_genre(AUTH, "7DAY")) == len(set(calls))
+    monkeypatch.setattr(repliz_music, "_call", call)
+    monkeypatch.setattr(repliz_music, "_charts", {})
+    return lost, asked
+
+
+def test_music_search_leaves_out_a_genre_that_does_not_answer(charts):
+    charts[0].add("POP")
+    found = {t["id"] for t in repliz_music.every_genre(AUTH, "7DAY")}
+    assert "POP" not in found and "WORLD_MUSIC" in found
+
+
+def test_music_search_says_so_when_repliz_is_down(charts):
+    charts[0].update(get_args(repliz_music.Genre))
+    with pytest.raises(r.ReplizError):
+        repliz_music.every_genre(AUTH, "7DAY")
+
+
+def test_a_chart_is_asked_once(charts):
+    for _ in range(2):
+        repliz_music.trending(AUTH, "7DAY", "POP")
+    assert charts[1] == ["POP"]
+
+
+def test_an_old_chart_is_shown_when_repliz_does_not_answer(charts, monkeypatch):
+    repliz_music.trending(AUTH, "7DAY", "POP")
+    monkeypatch.setattr(repliz_music, "KEEP_SECONDS", -1)
+    charts[0].add("POP")
+    assert repliz_music.trending(AUTH, "7DAY", "POP") == [dict.fromkeys(repliz_music._SHOWN) | {"id": "POP"}]

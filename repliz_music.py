@@ -3,6 +3,7 @@ Indonesia, and the one a member picked for a clip.
 
 Blocking, like repliz_social: call through ``asyncio.to_thread``.
 """
+import time
 from concurrent.futures import ThreadPoolExecutor
 from typing import Literal, get_args
 
@@ -11,6 +12,10 @@ from pydantic import BaseModel, Field
 from repliz_social import ReplizError, _call
 
 COUNTRY = "ID"
+TIMEOUT = 4.0
+TRIES = 3
+KEEP_SECONDS = 6 * 3600
+_charts: dict = {}  # (period, genre) -> (when, tracks)
 Period = Literal["1DAY", "7DAY", "30DAY", "90DAY"]
 Genre = Literal["ALL", "POP", "HIP_HOP/RAP", "R&B/SOUL", "ROCK", "ELECTRONIC",
                 "DEVOTIONAL", "LO-FI", "EASY_LISTENING", "BGM",
@@ -34,24 +39,48 @@ class Music(BaseModel):
 
 
 def trending(auth, period, genre) -> list:
-    data = _call(auth, "GET", "/addon/tiktok/music", params={
-        "countryCode": COUNTRY, "dateRange": period, "genre": genre})
+    """One chart, kept for KEEP_SECONDS. An old one beats none when Repliz
+    does not answer."""
+    kept = _charts.get((period, genre))
+    if kept and time.monotonic() - kept[0] < KEEP_SECONDS:
+        return kept[1]
+    try:
+        tracks = _ask(auth, period, genre)
+    except ReplizError:
+        if kept:
+            return kept[1]
+        raise
+    _charts[period, genre] = (time.monotonic(), tracks)
+    return tracks
+
+
+def _ask(auth, period, genre) -> list:
+    """Repliz answers in half a second or the connection hangs: give up early
+    and ask again."""
+    for left in reversed(range(TRIES)):
+        try:
+            data = _call(auth, "GET", "/addon/tiktok/music", timeout=TIMEOUT, params={
+                "countryCode": COUNTRY, "dateRange": period, "genre": genre})
+            break
+        except ReplizError as e:
+            if e.status_code < 500 or not left:
+                raise
     return [{k: track.get(k) for k in _SHOWN} for track in data.get("docs") or []
             if track.get("id")]  # some come without one, and cannot be posted
 
 
-def _steady(auth, period, genre) -> list:
-    """Asked twice: with a dozen charts, one lost connection would fail a search."""
-    try:
-        return trending(auth, period, genre)
-    except ReplizError as e:
-        if e.status_code < 500:
-            raise
-        return trending(auth, period, genre)
-
-
 def every_genre(auth, period) -> list:
-    """The charts of all genres as one list: "ALL" is only the top 100."""
-    with ThreadPoolExecutor(4) as pool:
-        charts = pool.map(lambda genre: _steady(auth, period, genre), get_args(Genre))
-        return list({track["id"]: track for chart in charts for track in chart}.values())
+    """The charts of all genres as one list: "ALL" is only the top 100. A genre
+    that cannot be had is left out, unless none can."""
+    def chart(genre):
+        try:
+            return trending(auth, period, genre)
+        except ReplizError as e:
+            return e
+
+    with ThreadPoolExecutor(len(get_args(Genre))) as pool:
+        charts = list(pool.map(chart, get_args(Genre)))
+    found = [c for c in charts if isinstance(c, list)]
+    if not found:
+        raise charts[0]
+    return list({track["id"]: track for c in found for track in c}.values())

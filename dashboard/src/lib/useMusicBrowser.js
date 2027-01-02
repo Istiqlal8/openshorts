@@ -24,7 +24,7 @@ export default function useMusicBrowser(start, pageSize) {
   const current = Math.min(page, pages); // the last page may have been emptied
   return {
     view, setView, q, setQ, trending, saved, page: current, setPage, pages,
-    loading: !source.tracks && !source.error, error: source.error || saved.error,
+    loading: source.busy || (!source.tracks && !source.error), error: source.error || saved.error,
     shown: found.slice((current - 1) * pageSize, current * pageSize),
   };
 }

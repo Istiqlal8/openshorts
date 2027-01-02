@@ -72,9 +72,9 @@ def auth_for(request):
     return team_auth() if team_identity.member_email(request) else None
 
 
-def _call(auth, method, path, **kwargs):
+def _call(auth, method, path, timeout=60.0, **kwargs):
     try:
-        with httpx.Client(timeout=60.0) as client:
+        with httpx.Client(timeout=timeout) as client:
             resp = client.request(method, API + path, auth=auth, **kwargs)
     except httpx.HTTPError as e:
         raise ReplizError(502, "Repliz could not be reached. Try again.") from e

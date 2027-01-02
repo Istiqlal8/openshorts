@@ -15,21 +15,27 @@ export default function useTrendingMusic(active, searching) {
   const [genre, setGenre] = useState('ALL');
   const [tracks, setTracks] = useState(null);
   const [error, setError] = useState('');
+  const [busy, setBusy] = useState(false);
   const seq = useRef(0);
+  const chart = useRef('');
   // The "all" chart is only a top 100: a search there looks through every genre.
   const every = genre === 'ALL' && searching;
 
   useEffect(() => {
     if (!active) return;
     const mine = ++seq.current;
-    setTracks(null);
+    // Widening a search keeps what is already there on screen.
+    if (chart.current !== `${period} ${genre}`) setTracks(null);
+    chart.current = `${period} ${genre}`;
+    setBusy(true);
     setError('');
     apiJson(`/api/repliz/music?${new URLSearchParams({ period, genre, every })}`)
       .then((d) => { if (mine === seq.current) setTracks(d.tracks); })
       .catch((e) => {
         if (mine === seq.current) setError(typeof e?.detail === 'string' ? e.detail : 'Could not load the music. Try again.');
-      });
+      })
+      .finally(() => { if (mine === seq.current) setBusy(false); });
   }, [active, period, genre, every]);
 
-  return { period, setPeriod, genre, setGenre, tracks, error };
+  return { period, setPeriod, genre, setGenre, tracks, error, busy };
 }
