@@ -2783,6 +2783,9 @@ import member_key_routes as _member_key_routes
 app.include_router(_member_key_routes.router)
 import repliz_routes as _repliz_routes
 app.include_router(_repliz_routes.router)
+
+import saved_music_routes as _saved_music_routes
+app.include_router(_saved_music_routes.router)
 import report_routes as _report_routes
 app.include_router(_report_routes.router)
 import tts_routes as _tts_routes
