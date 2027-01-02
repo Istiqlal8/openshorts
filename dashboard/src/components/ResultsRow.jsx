@@ -15,7 +15,7 @@ const fmtDate = (sec) => (sec ? new Date(sec * 1000).toLocaleString(undefined, {
   day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', timeZone: TIME_ZONE,
 }) : '');
 
-export default function ResultsRow({ job, checked, onToggle, onOpen }) {
+export default function ResultsRow({ job, showOwner, checked, onToggle, onOpen }) {
   const [zipping, setZipping] = useState(false);
   const done = job.status === 'completed';
   const zip = async () => {
@@ -32,6 +32,7 @@ export default function ResultsRow({ job, checked, onToggle, onOpen }) {
         <div className="flex flex-wrap items-center gap-x-3 gap-y-0.5 text-xs mt-0.5">
           <StatusLabel job={job} />
           <span className="readout">{fmtDate(job.created_at)}</span>
+          {showOwner && job.email && <span className="text-muted truncate">{job.email}</span>}
         </div>
       </div>
       {done && (

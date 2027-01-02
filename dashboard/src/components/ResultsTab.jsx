@@ -2,10 +2,11 @@ import React, { useState } from 'react';
 import { Loader2, Download, RotateCcw, Search, ChevronLeft, ChevronRight } from 'lucide-react';
 import useTeamResults, { PAGE_SIZE } from '../lib/useTeamResults';
 import ResultsRow from './ResultsRow';
+import ScopeToggle from './ui/ScopeToggle';
 import { CHECKBOX } from '../lib/checkbox';
 import { downloadZip } from '../lib/downloadZip';
 
-// Results: the signed-in member's own jobs, newest first.
+// Results: the signed-in member's own jobs, newest first. Some may open everyone's.
 function Toolbar({ r }) {
   return (
     <div className="flex flex-wrap items-center gap-2 mb-4">
@@ -15,6 +16,7 @@ function Toolbar({ r }) {
           className="input-field w-full text-sm pl-8" />
       </div>
       <button onClick={r.reload} className="btn-ghost px-3 py-2 text-xs" title="Refresh"><RotateCcw size={14} /></button>
+      {r.data?.seesAll && <ScopeToggle everyone={r.everyone} onChange={r.setEveryone} />}
     </div>
   );
 }
@@ -73,7 +75,7 @@ export default function ResultsTab({ onOpenJob }) {
   return (
     <div className="max-w-4xl mx-auto">
       <p className="eyebrow mb-1.5">RESULTS</p>
-      <h1 className="font-display lowercase text-2xl text-ink mb-6">my results</h1>
+      <h1 className="font-display lowercase text-2xl text-ink mb-6">results</h1>
       <Toolbar r={r} />
       {r.error && <p className="text-danger text-sm mb-4">{r.error}</p>}
       {!r.data && !r.error && <div className="flex justify-center py-20"><Loader2 className="animate-spin text-brass" /></div>}
@@ -83,7 +85,7 @@ export default function ResultsTab({ onOpenJob }) {
           <SelectionBar r={r} pageIds={pageIds} />
           <ul className="space-y-2">
             {jobs.map((j) => (
-              <ResultsRow key={j.job_id} job={j} checked={r.selected.has(j.job_id)} onToggle={r.toggle} onOpen={onOpenJob} />
+              <ResultsRow key={j.job_id} job={j} showOwner={r.everyone} checked={r.selected.has(j.job_id)} onToggle={r.toggle} onOpen={onOpenJob} />
             ))}
           </ul>
           <Pager r={r} />

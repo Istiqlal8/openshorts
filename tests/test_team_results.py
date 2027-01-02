@@ -73,6 +73,33 @@ def test_member_gets_their_own_jobs(output, monkeypatch):
     assert _client().get("/api/team/results", params={"ids_only": True}).json()["ids"] == ["a"]
 
 
+def _as(monkeypatch, email):
+    monkeypatch.setenv("REPORT_ALL_EMAILS", "bos@x.com")
+    monkeypatch.setattr(team_results.team_identity, "enabled", lambda: True)
+    monkeypatch.setattr(team_results.team_identity, "member_email", lambda req: email)
+
+
+def test_listed_email_opens_everyones_jobs_with_their_owner(output, monkeypatch):
+    _job(output, "a", "ani@x.com", "u1", created_at=1)
+    _job(output, "b", "budi@x.com", "u2", created_at=2)
+    _as(monkeypatch, "bos@x.com")
+    body = _client().get("/api/team/results", params={"everyone": True}).json()
+    assert [(j["job_id"], j["email"]) for j in body["jobs"]] == [("b", "budi@x.com"), ("a", "ani@x.com")]
+    assert body["seesAll"] is True
+
+
+def test_listed_email_starts_on_their_own_jobs(output, monkeypatch):
+    _job(output, "a", "ani@x.com", "u1", created_at=1)
+    _as(monkeypatch, "bos@x.com")
+    assert _client().get("/api/team/results").json()["jobs"] == []
+
+
+@pytest.mark.parametrize("extra", [{}, {"ids_only": True}])
+def test_others_cannot_open_everyones_jobs(output, monkeypatch, extra):
+    _as(monkeypatch, "ani@x.com")
+    assert _client().get("/api/team/results", params={"everyone": True, **extra}).status_code == 403
+
+
 def test_pages_report_the_full_total(output):
     for i in range(5):
         _job(output, f"j{i}", "ani@x.com", f"u{i}", created_at=i + 1)

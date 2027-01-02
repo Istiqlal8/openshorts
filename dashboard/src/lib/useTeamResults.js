@@ -9,11 +9,12 @@ function query(params) {
   return `/api/team/results?${qs}`;
 }
 
-// The signed-in member's jobs, paged on the server. The selection holds job ids
+// The signed-in member's jobs, or everyone's when they may see that, paged on the server. The selection holds job ids
 // and can span pages: "select all" asks the server for every finished job under
 // the current filter.
 export default function useTeamResults() {
   const [q, setQ] = useState('');
+  const [everyone, setEveryone] = useState(false);
   const [offset, setOffset] = useState(0);
   const [data, setData] = useState(null);
   const [error, setError] = useState('');
@@ -23,7 +24,7 @@ export default function useTeamResults() {
   const load = async () => {
     const mine = ++seq.current;
     try {
-      const d = await apiJson(query({ q, offset, limit: PAGE_SIZE }));
+      const d = await apiJson(query({ q, offset, limit: PAGE_SIZE, everyone }));
       if (mine === seq.current) { setData(d); setError(''); }
     } catch (e) {
       if (mine === seq.current) setError(e?.detail || 'Could not load the results.');
@@ -33,10 +34,10 @@ export default function useTeamResults() {
   useEffect(() => {
     const id = setTimeout(load, 250);
     return () => clearTimeout(id);
-  }, [q, offset]);
+  }, [q, offset, everyone]);
 
   // A new filter is a new list: the old page and selection no longer apply.
-  useEffect(() => { setOffset(0); clearSelection(); }, [q]);
+  useEffect(() => { setOffset(0); clearSelection(); }, [q, everyone]);
 
   function clearSelection() { setSelected(new Set()); }
 
@@ -53,14 +54,14 @@ export default function useTeamResults() {
   };
   const selectAllMatching = async () => {
     try {
-      setSelected(new Set((await apiJson(query({ q, ids_only: true }))).ids));
+      setSelected(new Set((await apiJson(query({ q, ids_only: true, everyone }))).ids));
     } catch (e) {
       setError(e?.detail || 'Could not select every job.');
     }
   };
 
   return {
-    q, setQ, offset, setOffset, data, error, reload: load,
+    q, setQ, everyone, setEveryone, offset, setOffset, data, error, reload: load,
     selected, toggle, togglePage, clearSelection, selectAllMatching,
   };
 }
