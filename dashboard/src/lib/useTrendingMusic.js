@@ -5,7 +5,8 @@ const PAGE_SIZE = 6;
 export const PERIODS = [['1DAY', 'Today'], ['7DAY', '7 days'], ['30DAY', '30 days'], ['90DAY', '90 days']];
 export const GENRES = [
   ['ALL', 'All genres'], ['POP', 'Pop'], ['HIP_HOP/RAP', 'Hip hop'], ['R&B/SOUL', 'R&B'], ['ROCK', 'Rock'],
-  ['ELECTRONIC', 'Electronic'], ['DEVOTIONAL', 'Devotional'], ['LO-FI', 'Lo-fi'],
+  ['ELECTRONIC', 'Electronic'], ['WORLD_MUSIC', 'World & Islamic'], ['DEVOTIONAL', 'Devotional'],
+  ['ARABIC_POP', 'Arabic pop'], ['CHILDHOOD', 'Kids'], ['LO-FI', 'Lo-fi'],
   ['EASY_LISTENING', 'Easy listening'], ['BGM', 'Background'],
 ];
 
@@ -20,17 +21,19 @@ export default function useTrendingMusic() {
   const [tracks, setTracks] = useState(null);
   const [error, setError] = useState('');
   const seq = useRef(0);
+  // The "all" chart is only a top 100: a search there looks through every genre.
+  const every = genre === 'ALL' && q.trim() !== '';
 
   useEffect(() => {
     const mine = ++seq.current;
     setTracks(null);
     setError('');
-    apiJson(`/api/repliz/music?${new URLSearchParams({ period, genre })}`)
+    apiJson(`/api/repliz/music?${new URLSearchParams({ period, genre, every })}`)
       .then((d) => { if (mine === seq.current) setTracks(d.tracks); })
       .catch((e) => {
         if (mine === seq.current) setError(typeof e?.detail === 'string' ? e.detail : 'Could not load the music. Try again.');
       });
-  }, [period, genre]);
+  }, [period, genre, every]);
   useEffect(() => setPage(1), [period, genre, q]);
 
   const found = (tracks || []).filter((t) => matches(t, q));

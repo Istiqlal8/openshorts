@@ -91,9 +91,11 @@ async def claim_account(account_id: str, request: Request):
 
 @router.get("/api/repliz/music")
 async def trending_music(request: Request, period: repliz_music.Period = "7DAY",
-                         genre: repliz_music.Genre = "ALL"):
-    """The TikTok tracks a clip can be posted with."""
+                         genre: repliz_music.Genre = "ALL", every: bool = False):
+    """The TikTok tracks a clip can be posted with; ``every`` joins all genres."""
     _require_member(request)
+    if every:
+        return {"tracks": await _ask(repliz_music.every_genre, _require_auth(), period)}
     return {"tracks": await _ask(repliz_music.trending, _require_auth(), period, genre)}
 
 

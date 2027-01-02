@@ -55,7 +55,7 @@ def repliz(monkeypatch, tmp_path):
             return httpx.Response(200, json={"docs": [{"id": "77", "name": "Buku"}]})
         if path == "/addon/tiktok/music":
             asked = " ".join(request.url.params[k] for k in ("countryCode", "dateRange", "genre"))
-            return httpx.Response(200, json={"docs": [{"id": "76", "name": asked, "artist": "CHAYRA"}]})
+            return httpx.Response(200, json={"docs": [{"id": "76", "name": asked, "artist": "CHAYRA"}, {"name": "No id"}]})
         if path == "/schedule/s1":
             return httpx.Response(200, json={"status": "error", "errorMessage": "too long",
                                              "account": {"type": "tiktok"}})
@@ -238,3 +238,8 @@ def test_music_lists_the_trending_tracks(connected):
 
 def test_music_needs_a_signed_in_member(connected):
     assert connected.get("/api/repliz/music", headers={"x-test": ""}).status_code == 401
+
+
+def test_music_search_asks_every_genre_once_per_track(connected):
+    tracks = connected.get("/api/repliz/music", params={"every": True}).json()["tracks"]
+    assert [t["id"] for t in tracks] == ["76"]
