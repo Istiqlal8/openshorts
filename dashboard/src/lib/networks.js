@@ -9,6 +9,9 @@ const BASE = ['tiktok', 'instagram', 'youtube'];
 
 export const isRepliz = (userId) => String(userId || '').startsWith('repliz:');
 
+/** TikTok music only travels through Repliz. */
+export const takesMusic = (userId, picked) => isRepliz(userId) && picked.includes('tiktok');
+
 /** The platforms to offer: a Repliz profile has only its own. */
 export function platformsFor(userId, connected) {
   return isRepliz(userId) && connected ? connected : BASE;

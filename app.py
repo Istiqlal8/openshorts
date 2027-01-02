@@ -36,6 +36,7 @@ import clip_posts
 import job_cancel
 import member_keys
 import repliz_schedule
+import repliz_music
 import repliz_social
 import gemini_tts
 import tts_voice
@@ -229,14 +230,16 @@ async def resolve_upload_post(request: Request, body_key: Optional[str] = None):
 REPLIZ_ONLY = "repliz"
 
 
-def _publisher(request, key, profile):
-    """The publish function of whoever serves ``profile``: Repliz or Zernio."""
+def _publisher(request, key, profile, music=None):
+    """The publish function of whoever serves ``profile``: Repliz or Zernio.
+    Only Repliz can put a TikTok track (``music``) on the post."""
     if not repliz_social.is_repliz(profile):
         return functools.partial(zernio_social.publish, key, profile)
     auth = repliz_social.auth_for(request)
     if not auth:
         raise HTTPException(status_code=400, detail="Repliz is not connected. Connect it in Settings.")
-    return functools.partial(repliz_social.publish, auth, team_identity.member_email(request), profile)
+    return functools.partial(repliz_social.publish, auth, team_identity.member_email(request), profile,
+                             music=music.info() if music else None)
 
 
 def resolve_post_profile(forced_profile: Optional[str], client_profile: Optional[str]) -> str:
@@ -6347,6 +6350,7 @@ class SocialPostRequest(BaseModel):
     description: Optional[str] = None
     scheduled_date: Optional[str] = None # ISO-8601 string
     timezone: Optional[str] = "UTC"
+    music: Optional[repliz_music.Music] = None  # TikTok through Repliz only
 
 import httpx
 
@@ -6646,7 +6650,7 @@ async def post_to_socials(req: SocialPostRequest, request: Request):
         if not BILLING_ENABLED:
             yt_title = youtube_title(req.title or clip.get('video_title_for_youtube_short', final_title))
             publish = functools.partial(
-                _zernio, _publisher(request, upload_key, post_user), req.platforms,
+                _zernio, _publisher(request, upload_key, post_user, req.music), req.platforms,
                 file_path, final_description, yt_title, req.scheduled_date, req.timezone)
             if repliz_social.is_repliz(post_user):
                 return await _post_once(request, req, post_user, publish)

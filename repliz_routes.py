@@ -8,6 +8,7 @@ from pydantic import AwareDatetime, BaseModel, Field
 
 import clip_posts
 import member_keys
+import repliz_music
 import repliz_schedule
 import repliz_social
 import report_access
@@ -86,6 +87,14 @@ async def claim_account(account_id: str, request: Request):
     auth = _require_auth()
     await _ask(repliz_social.claim, auth, email, account_id)
     return {"connected": True, **await _ask(repliz_social.overview, auth, email)}
+
+
+@router.get("/api/repliz/music")
+async def trending_music(request: Request, period: repliz_music.Period = "7DAY",
+                         genre: repliz_music.Genre = "ALL"):
+    """The TikTok tracks a clip can be posted with."""
+    _require_member(request)
+    return {"tracks": await _ask(repliz_music.trending, _require_auth(), period, genre)}
 
 
 @router.get("/api/repliz/schedule")

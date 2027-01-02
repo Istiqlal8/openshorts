@@ -11,6 +11,7 @@ import member_keys
 import repliz_routes
 import repliz_social as r
 import team_identity
+from repliz_music import Music
 
 AUTH = ("ak", "sk")
 ME = "ani@x.com"
@@ -52,6 +53,9 @@ def repliz(monkeypatch, tmp_path):
             return httpx.Response(200, json={"_id": "x1", "name": "X", "type": "twitter", "tags": ["clipper", MINE]})
         if path == "/addon/pinterest/board":
             return httpx.Response(200, json={"docs": [{"id": "77", "name": "Buku"}]})
+        if path == "/addon/tiktok/music":
+            asked = " ".join(request.url.params[k] for k in ("countryCode", "dateRange", "genre"))
+            return httpx.Response(200, json={"docs": [{"id": "76", "name": asked, "artist": "CHAYRA"}]})
         if path == "/schedule/s1":
             return httpx.Response(200, json={"status": "error", "errorMessage": "too long",
                                              "account": {"type": "tiktok"}})
@@ -209,3 +213,28 @@ def test_claim_adds_the_members_tag_to_an_unassigned_account(connected, repliz):
 def test_claim_refuses_an_account_that_is_not_free(connected, repliz, account, status):
     assert connected.post(f"/api/repliz/accounts/{account}/claim").status_code == status
     assert repliz == []
+
+
+def test_publish_puts_the_picked_track_under_the_clip(repliz):
+    publish(music=Music(id="76", name="Mudik Raya", volume=30).info())
+    music = repliz[0]["additionalInfo"]["music"]
+    assert (music["id"], music["volume"]) == ("76", {"video": 100, "music": 30})
+
+
+def test_publish_leaves_the_track_out_of_other_networks(repliz):
+    r.publish(AUTH, ME, "repliz:x1", ["twitter"], "/x/v.mp4", "caption", "yt", music=Music(id="76").info())
+    assert "music" not in repliz[0]["additionalInfo"]
+
+
+def test_publish_without_a_track_sends_none(repliz):
+    publish()
+    assert "music" not in repliz[0]["additionalInfo"]
+
+
+def test_music_lists_the_trending_tracks(connected):
+    tracks = connected.get("/api/repliz/music", params={"genre": "R&B/SOUL"}).json()["tracks"]
+    assert [(t["id"], t["name"], t["artist"]) for t in tracks] == [("76", "ID 7DAY R&B/SOUL", "CHAYRA")]
+
+
+def test_music_needs_a_signed_in_member(connected):
+    assert connected.get("/api/repliz/music", headers={"x-test": ""}).status_code == 401

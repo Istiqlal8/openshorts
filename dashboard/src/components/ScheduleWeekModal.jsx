@@ -5,7 +5,8 @@ import { ALL_IN_ONE_DAY, buildSchedule, clockTime, localDateTime } from '../lib/
 import Modal from './ui/Modal';
 import SegmentedControl from './ui/SegmentedControl';
 import TikTokDraftNotice from './TikTokDraftNotice';
-import { NETWORKS, isRepliz, platformsFor } from '../lib/networks';
+import MusicPicker from './MusicPicker';
+import { NETWORKS, isRepliz, platformsFor, takesMusic } from '../lib/networks';
 import { TIMEZONES, TIME_ZONE, zoneLabel } from '../lib/timezone';
 
 const DAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
@@ -61,6 +62,7 @@ export default function ScheduleWeekModal({ isOpen, onClose, clips, jobId, uploa
 
     const [perDay, setPerDay] = useState(ALL_IN_ONE_DAY);
     const [gapMinutes, setGapMinutes] = useState(60);
+    const [music, setMusic] = useState(null);
 
     // Clips this account already has are left out (null: still asking).
     const [taken, setTaken] = useState([]);
@@ -89,6 +91,7 @@ export default function ScheduleWeekModal({ isOpen, onClose, clips, jobId, uploa
         if (isOpen && !prevOpen.current) {
             setScheduling(false);
             setDone(false);
+            setMusic(null);
             setProgress({ current: 0, total: 0, results: [] });
         }
         prevOpen.current = isOpen;
@@ -128,7 +131,8 @@ export default function ScheduleWeekModal({ isOpen, onClose, clips, jobId, uploa
                 title: clip.video_title_for_youtube_short || 'Viral Short',
                 description: clip.video_description_for_instagram || clip.video_description_for_tiktok || '',
                 scheduled_date: localDateTime(date),
-                timezone
+                timezone,
+                music: takesMusic(uploadUserId, selectedPlatforms) ? music : null
             };
 
             try {
@@ -349,6 +353,12 @@ export default function ScheduleWeekModal({ isOpen, onClose, clips, jobId, uploa
                     onChange={(arr) => setPlatforms(Object.fromEntries(offered.map(p => [p, arr.includes(p)])))}
                 />
             </div>
+
+            {takesMusic(uploadUserId, selectedPlatforms) && (
+                <div className="mb-5">
+                    <MusicPicker value={music} onChange={setMusic} disabled={scheduling || done} />
+                </div>
+            )}
 
             {/* A whole week of tiktok posts is a whole week of silent drafts:
                 this modal writes no captions of its own either (it sends the

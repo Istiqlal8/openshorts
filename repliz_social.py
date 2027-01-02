@@ -225,9 +225,10 @@ def _options(auth, account, board_id) -> dict:
 
 
 def publish(auth, email, profile, platforms, video_path, caption, youtube_title,
-            scheduled=None, timezone="UTC", thumbnail_path=None) -> dict:
+            scheduled=None, timezone="UTC", thumbnail_path=None, music=None) -> dict:
     """Host the video and create the Repliz schedule (due now when not
-    scheduled), only on an account of ``email``. Otherwise the same contract as
+    scheduled), only on an account of ``email``. ``music``: a TikTok track
+    (``repliz_music.Music.info``). Otherwise the same contract as
     ``zernio_social.publish``."""
     account_ref, _, board_id = profile.partition(".")
     account = _call(auth, "GET", f"/account/{_id(account_ref)}")
@@ -240,6 +241,8 @@ def publish(auth, email, profile, platforms, video_path, caption, youtube_title,
         raise ReplizError(503, "Posting through Repliz is not set up on this server yet.")
     publish_at = _publish_at(scheduled, timezone)
     options = _options(auth, account, board_id)
+    if music and platform == "tiktok":
+        options["music"] = music
     media = {"type": "video", "url": video_host.upload(video_path)}
     if thumbnail_path:
         media.update(thumbnail=video_host.upload(thumbnail_path), customThumbnail=True)

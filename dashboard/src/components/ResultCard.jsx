@@ -12,7 +12,8 @@ import Modal from './ui/Modal';
 import SegmentedControl from './ui/SegmentedControl';
 import WatermarkModal, { watermarkNoticeDismissed } from './WatermarkModal';
 import TikTokDraftNotice from './TikTokDraftNotice';
-import { NETWORKS, asPicked, isRepliz, platformsFor } from '../lib/networks';
+import MusicPicker from './MusicPicker';
+import { NETWORKS, asPicked, isRepliz, platformsFor, takesMusic } from '../lib/networks';
 import { useAuth } from '../contexts/AuthContext';
 import ClipPosts from './ClipPosts';
 import { TIME_ZONE, zoneLabel } from '../lib/timezone';
@@ -243,6 +244,7 @@ export default function ResultCard({ clip, index, jobId, durable, uploadPostKey,
     const [postDescription, setPostDescription] = useState("");
     const [isScheduling, setIsScheduling] = useState(false);
     const [scheduleDate, setScheduleDate] = useState("");
+    const [music, setMusic] = useState(null);
 
     const [posting, setPosting] = useState(false);
     const [postResult, setPostResult] = useState(null);
@@ -329,6 +331,7 @@ export default function ResultCard({ clip, index, jobId, durable, uploadPostKey,
             setPostDescription(clip.video_description_for_instagram || clip.video_description_for_tiktok || "");
             setIsScheduling(false);
             setScheduleDate("");
+            setMusic(null);
             setPostResult(null);
             // Only preselect platforms the profile can actually publish to.
             if (knownConnections) {
@@ -748,7 +751,8 @@ export default function ResultCard({ clip, index, jobId, durable, uploadPostKey,
                 user_id: uploadUserId,
                 platforms: selectedPlatforms,
                 title: postTitle,
-                description: postDescription
+                description: postDescription,
+                music: takesMusic(uploadUserId, selectedPlatforms) ? music : null
             };
 
             if (isScheduling && scheduleDate) {
@@ -1233,6 +1237,10 @@ export default function ResultCard({ clip, index, jobId, durable, uploadPostKey,
                             onChange={(arr) => setPlatforms(asPicked(arr))}
                         />
                     </div>
+
+                    {takesMusic(uploadUserId, Object.keys(platforms).filter(k => platforms[k])) && (
+                        <MusicPicker value={music} onChange={setMusic} disabled={posting} />
+                    )}
 
                     {postResult && (
                         <div className={postResult.success ? 'badge-ok' : 'badge-danger'}>
