@@ -180,6 +180,7 @@ def test_new_account_link_tags_the_account_as_ours(client, repliz):
     resp = client.post("/api/repliz/link")
     assert resp.json() == {"url": "https://repliz.com/connect/x"}
     assert repliz[0]["tags"] == ["clipper", MINE]
+    assert "tiktok_open" not in repliz[0]["platforms"]  # Repliz refuses the whole link
 
 
 def test_new_account_link_needs_repliz_connected(client):

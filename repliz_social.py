@@ -25,8 +25,6 @@ PREFIX = "repliz:"
 # WhatsApp and Telegram connect by QR code, only inside Repliz.
 PLATFORMS = ("tiktok", "instagram", "youtube", "facebook", "threads", "twitter",
              "linkedin", "pinterest", "shopee")
-# "tiktok_open" is TikTok's other sign-in; its accounts are plain "tiktok".
-_LINKABLE = [*PLATFORMS, "tiktok_open"]
 # Shorter captions than our generated ones: cut at a word, or the post fails.
 _CAPTION_MAX = {"twitter": 280, "threads": 500, "shopee": 150}
 # The Repliz workspace is shared with other bots: only accounts carrying this
@@ -183,7 +181,7 @@ def connect_url(auth, email) -> str:
     """One-time Repliz page where someone picks a network and signs in to their
     account, without a Repliz login; it arrives already tagged as this member's."""
     link = _call(auth, "POST", "/account/link", json={
-        "platforms": _LINKABLE, "limit": 20, "days": 1, "tags": [TAG, owner_tag(email)]})
+        "platforms": list(PLATFORMS), "limit": 20, "days": 1, "tags": [TAG, owner_tag(email)]})
     return link["url"]
 
 
